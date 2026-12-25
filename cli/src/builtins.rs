@@ -637,6 +637,10 @@ fn help(shell: &mut Shell, _args: &[String], io: &mut BuiltinIo<'_>) -> i32 {
         "  Enter                   菜单打开时采纳候选，否则执行命令"
     ));
     io.out(t!(
+        "  Alt/Shift-Enter / Ctrl-J  insert a newline (multiline paste keeps newlines too)",
+        "  Alt/Shift-Enter / Ctrl-J 插入换行（多行粘贴也会保留换行）"
+    ));
+    io.out(t!(
         "  Esc                       close the menu / drop the suggestion",
         "  Esc                     关闭菜单 / 放弃建议"
     ));

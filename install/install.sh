@@ -9,6 +9,7 @@
 #   -f, --force            overwrite an existing cmds
 #       --build            skip the download, build from source with cargo
 #       --skip-verify      skip the SHA-256 check (not recommended)
+#       --no-modify-path   install only; do not enable PATH / shell rc
 #   -y, --yes              don't ask, just install
 #   -h, --help             show help
 #
@@ -26,6 +27,7 @@ FORCE="${FORCE:-}"
 ASSUME_YES="${ASSUME_YES:-}"
 FORCE_BUILD="${FORCE_BUILD:-}"
 SKIP_VERIFY="${SKIP_VERIFY:-}"
+NO_MODIFY_PATH="${NO_MODIFY_PATH:-}"
 
 BOLD="$(tput bold 2>/dev/null || printf '')"
 DIM="$(tput dim 2>/dev/null || printf '')"
@@ -71,6 +73,7 @@ usage() {
 			"  -f, --force            覆盖已安装的 cmds" \
 			"      --build            直接用 cargo 从源码构建" \
 			"      --skip-verify      跳过 SHA-256 校验（不建议）" \
+			"      --no-modify-path   只安装，不写入 PATH / shell 启动文件" \
 			"  -y, --yes              不询问直接安装" \
 			"  -h, --help             显示本帮助" \
 			"" \
@@ -85,6 +88,7 @@ usage() {
 			"  -f, --force            overwrite an existing cmds" \
 			"      --build            build from source with cargo" \
 			"      --skip-verify      skip the SHA-256 check (not recommended)" \
+			"      --no-modify-path   install only; do not edit PATH / shell rc" \
 			"  -y, --yes              don't ask, just install" \
 			"  -h, --help             show this help" \
 			"" \
@@ -112,6 +116,10 @@ while [ "$#" -gt 0 ]; do
 		;;
 	--skip-verify)
 		SKIP_VERIFY=1
+		shift
+		;;
+	--no-modify-path)
+		NO_MODIFY_PATH=1
 		shift
 		;;
 	-y | --yes)
@@ -396,33 +404,40 @@ fi
 ok "$(msg "installed to" "已安装到") ${BOLD}${BIN_DIR}/${BIN}${RESET}"
 "$BIN_DIR/$BIN" --version 2>/dev/null || true
 
-# 收尾这段整块分语言写：句子里穿插了命令和颜色变量，
-# 逐词 msg 会把标点和空格拆散，反而更容易出现「prompt?eval」这种缺空格的错。
-printf '\n%s\n' "${BOLD}$(msg "Next" "接下来")${RESET}"
-needs_path=''
-case ":$PATH:" in
-*":$BIN_DIR:"*) ;;
-*) needs_path=1 ;;
-esac
-
-if [ -n "$USE_ZH" ]; then
-	if [ -n "$needs_path" ]; then
-		printf '  %s\n' "1. 把安装目录加入 PATH："
-		printf '     %s\n' "${CYAN}echo 'export PATH=\"$BIN_DIR:\$PATH\"' >> ~/.profile${RESET}"
+# 装完立刻启用：写 ~/.cmds/env、挂进 shell rc，并创建 `commands` 别名。
+# 对齐 atuin / rustup——用户不用再手抄「接下来」那一段。
+if [ -z "$NO_MODIFY_PATH" ]; then
+	setup_log="$(mktemp 2>/dev/null || printf '/tmp/cmds-setup-%s' "$$")"
+	if "$BIN_DIR/$BIN" setup --bin-dir "$BIN_DIR" >"$setup_log" 2>&1; then
+		while IFS= read -r line || [ -n "$line" ]; do
+			case "$line" in
+			✓*) ok "${line#✓ }" ;;
+			*) [ -n "$line" ] && info "$line" ;;
+			esac
+		done <"$setup_log"
+	else
+		warn "$(msg "auto-enable failed; run: cmds setup" "自动启用失败，请手动运行：cmds setup")"
+		cat "$setup_log" 2>/dev/null || true
 	fi
-	printf '  %s\n' "• 直接启动：${CYAN}cmds${RESET}（输入 ${BOLD}help${RESET} 查看全部快捷键）"
+	rm -f "$setup_log"
+	# 当前会话立刻可用（curl|sh 的子 shell 改不了父进程 PATH，所以打印 source）。
+	if [ -f "${HOME}/.cmds/env" ]; then
+		# shellcheck disable=SC1091
+		. "${HOME}/.cmds/env" 2>/dev/null || true
+	fi
+fi
+
+printf '\n%s\n' "${BOLD}$(msg "Ready" "就绪")${RESET}"
+if [ -n "$USE_ZH" ]; then
+	printf '  %s\n' "• 当前终端立刻生效：${CYAN}source ~/.cmds/env${RESET}"
+	printf '  %s\n' "• 然后运行：${CYAN}cmds${RESET} 或 ${CYAN}commands${RESET}（输入 ${BOLD}help${RESET} 查看快捷键）"
 	printf '  %s\n' "• 生成配置模板：${CYAN}cmds config init${RESET}"
-	printf '  %s\n' "• 只想用它的提示符？${CYAN}eval \"\$(cmds init bash)\"${RESET} / ${CYAN}cmds init fish | source${RESET}"
-	printf '  %s\n' "• 设为默认 shell：${CYAN}echo $BIN_DIR/cmds | sudo tee -a /etc/shells && chsh -s $BIN_DIR/cmds${RESET}"
+	printf '  %s\n' "• 只想用提示符：${CYAN}eval \"\$(cmds init bash)\"${RESET} / ${CYAN}cmds init fish | source${RESET}"
 	printf '\n%s\n\n' "文档：${BLUE}https://junhey.github.io/commands/#guide${RESET}"
 else
-	if [ -n "$needs_path" ]; then
-		printf '  %s\n' "1. Add the install directory to PATH:"
-		printf '     %s\n' "${CYAN}echo 'export PATH=\"$BIN_DIR:\$PATH\"' >> ~/.profile${RESET}"
-	fi
-	printf '  %s\n' "• Start it: ${CYAN}cmds${RESET} (type ${BOLD}help${RESET} for every keybinding)"
+	printf '  %s\n' "• Enable in this terminal: ${CYAN}source ~/.cmds/env${RESET}"
+	printf '  %s\n' "• Then run: ${CYAN}cmds${RESET} or ${CYAN}commands${RESET} (type ${BOLD}help${RESET} for keybindings)"
 	printf '  %s\n' "• Write a config template: ${CYAN}cmds config init${RESET}"
-	printf '  %s\n' "• Only want the prompt? ${CYAN}eval \"\$(cmds init bash)\"${RESET} / ${CYAN}cmds init fish | source${RESET}"
-	printf '  %s\n' "• Make it your login shell: ${CYAN}echo $BIN_DIR/cmds | sudo tee -a /etc/shells && chsh -s $BIN_DIR/cmds${RESET}"
+	printf '  %s\n' "• Prompt only: ${CYAN}eval \"\$(cmds init bash)\"${RESET} / ${CYAN}cmds init fish | source${RESET}"
 	printf '\n%s\n\n' "Docs: ${BLUE}https://junhey.github.io/commands/#guide${RESET}"
 fi

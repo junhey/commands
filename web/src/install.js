@@ -35,8 +35,8 @@ export function installMethods(origin, base = "/") {
         command: `curl -fsSL ${shUrl} | sh`,
         inspect: shUrl,
         note: t(
-          "Installs for your user only: no sudo, and it never edits your shell startup files. Prefers a prebuilt binary and falls back to a cargo build when no package matches.",
-          "用户级安装，不需要 sudo，也不会改动你的 shell 启动文件。优先下载预编译二进制，没有对应平台的包时回退到 cargo 构建。",
+          "Installs for your user only (no sudo). Enables PATH automatically and creates a `commands` alias so you can run it right away. Prefers a prebuilt binary and falls back to cargo when needed.",
+          "用户级安装，不需要 sudo。会自动写入 PATH 并创建 `commands` 别名，装完即可直接用。优先下载预编译二进制，没有对应平台时回退 cargo。",
         ),
       },
       {
@@ -103,11 +103,11 @@ export const nextSteps = [
     },
     get body() {
       return t(
-        `Run ${BRAND.bin}, then type help for every keybinding and builtin.`,
-        `运行 ${BRAND.bin}，输入 help 查看全部快捷键与内建命令。`,
+        `After install, source ~/.cmds/env (or open a new terminal), then run ${BRAND.bin} or commands. Type help for every keybinding.`,
+        `安装后执行 source ~/.cmds/env（或新开终端），然后运行 ${BRAND.bin} 或 commands。输入 help 查看全部快捷键。`,
       );
     },
-    command: BRAND.bin,
+    command: `source ~/.cmds/env && ${BRAND.bin}`,
   },
   {
     get title() {

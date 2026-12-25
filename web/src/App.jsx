@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowDownLeft,
   ArrowRight,
@@ -436,14 +443,19 @@ function TerminalPanel({
     };
   }, [session]);
 
+  // 输入高频变化时推迟候选计算，避免每敲一键都卡一下。
+  const deferredInput = useDeferredValue(input);
   const suggestions = useMemo(
-    () => getSuggestions(input, history, settings).slice(0, 5),
-    [input, history, settings],
+    () => getSuggestions(deferredInput, history, settings).slice(0, 5),
+    [deferredInput, history, settings],
   );
   const showing = isOpen && suggestions.length > 0;
   const ghost = useMemo(
-    () => (showing || !settings.history ? "" : ghostSuggestion(input, history)),
-    [showing, settings.history, input, history],
+    () =>
+      showing || !settings.history
+        ? ""
+        : ghostSuggestion(deferredInput, history),
+    [showing, settings.history, deferredInput, history],
   );
 
   useEffect(() => {
@@ -593,6 +605,23 @@ function TerminalPanel({
       }
       return;
     }
+    // Alt/Shift/Ctrl-Enter：插入换行，对齐真实终端的多行编辑。
+    if (
+      event.key === "Enter" &&
+      (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+    ) {
+      event.preventDefault();
+      const el = event.currentTarget;
+      const start = el.selectionStart ?? input.length;
+      const end = el.selectionEnd ?? start;
+      const next = `${input.slice(0, start)}\n${input.slice(end)}`;
+      setInput(next);
+      setIsOpen(false);
+      requestAnimationFrame(() => {
+        el.selectionStart = el.selectionEnd = start + 1;
+      });
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       if (showing) accept();
@@ -631,6 +660,31 @@ function TerminalPanel({
       setIsOpen(false);
       setHint(t("Current line discarded", "已放弃当前输入"));
     }
+  }
+
+  function handlePaste(event) {
+    const text = event.clipboardData?.getData("text");
+    if (!text || (!text.includes("\n") && !text.includes("\r"))) return;
+    event.preventDefault();
+    const el = event.currentTarget;
+    const start = el.selectionStart ?? input.length;
+    const end = el.selectionEnd ?? start;
+    // 与 CLI 一致：统一换行，去掉单一尾随换行。
+    let pasted = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    if (pasted.endsWith("\n")) pasted = pasted.slice(0, -1);
+    const next = `${input.slice(0, start)}${pasted}${input.slice(end)}`;
+    setInput(next);
+    setIsOpen(false);
+    setHint(
+      t(
+        "Multiline paste kept — Alt-Enter inserts another line, Enter runs",
+        "已保留多行粘贴 — Alt-Enter 再插一行，Enter 执行",
+      ),
+    );
+    const caret = start + pasted.length;
+    requestAnimationFrame(() => {
+      el.selectionStart = el.selectionEnd = caret;
+    });
   }
 
   function newSession() {
@@ -785,16 +839,24 @@ function TerminalPanel({
           <Prompt cwd={cwd} branch={branch} showPrompt={settings.prompt} />
           <div className="command-line input-line">
             <span className="prompt-chevron">❯</span>
-            <div className="input-wrap">
-              <input
+            <div
+              className={`input-wrap ${input.includes("\n") ? "multiline" : ""}`}
+            >
+              <textarea
                 ref={inputRef}
                 value={input}
+                rows={Math.min(8, Math.max(1, input.split("\n").length))}
                 onChange={(event) => {
                   setInput(event.target.value);
                   setSelected(0);
-                  setIsOpen(settings.auto && event.target.value.length > 0);
+                  setIsOpen(
+                    settings.auto &&
+                      event.target.value.length > 0 &&
+                      !event.target.value.includes("\n"),
+                  );
                 }}
                 onKeyDown={handleKey}
+                onPaste={handlePaste}
                 spellCheck="false"
                 autoComplete="off"
                 autoCapitalize="off"
@@ -810,14 +872,17 @@ function TerminalPanel({
                 }
                 placeholder={t("Type a command…", "输入命令…")}
               />
-              <span className="input-ghost" aria-hidden="true">
-                <span>{input}</span>
-                <span className="ghost-text">
-                  {showing && suggestions[selected]?.command.startsWith(input)
-                    ? suggestions[selected].command.slice(input.length)
-                    : ghost}
+              {!input.includes("\n") && (
+                <span className="input-ghost" aria-hidden="true">
+                  <span>{input}</span>
+                  <span className="ghost-text">
+                    {showing &&
+                    suggestions[selected]?.command.startsWith(input)
+                      ? suggestions[selected].command.slice(input.length)
+                      : ghost}
+                  </span>
                 </span>
-              </span>
+              )}
             </div>
             <span className="input-key">
               <Key>tab</Key> {t("complete", "补全")}
@@ -1844,8 +1909,8 @@ function GuidePage({ openInstall, queue, notify }) {
             <h3>02 — {t("Install it locally", "装到本机")}</h3>
             <p>
               {t(
-                "The one-liner detects your platform and prefers a prebuilt binary, falling back to a cargo build when none matches. It installs for your user only: no sudo, and it never edits your shell startup files.",
-                "一键脚本会自动识别平台并优先下载预编译二进制，没有对应平台的包时回退到 cargo 构建。用户级安装，不需要 sudo，也不改动你的 shell 启动文件。",
+                "The one-liner detects your platform and prefers a prebuilt binary, falling back to a cargo build when none matches. It installs for your user only (no sudo), enables PATH automatically, and creates a `commands` alias so you can run it right away.",
+                "一键脚本会自动识别平台并优先下载预编译二进制，没有对应平台的包时回退到 cargo 构建。用户级安装，不需要 sudo；会自动写入 PATH 并创建 `commands` 别名，装完即可直接用。",
               )}
             </p>
             <button className="primary-button" onClick={openInstall}>
@@ -2760,8 +2825,8 @@ export default function App() {
                 <h3>{t("Give it a try", "装上试试")}</h3>
                 <p>
                   {t(
-                    "One command, platform detected for you. No sudo, and your shell startup files stay untouched.",
-                    "一条命令，自动识别平台。不需要 sudo，不改动 shell 启动文件。",
+                    "One command, platform detected for you. No sudo — PATH is enabled automatically so cmds / commands work right away.",
+                    "一条命令，自动识别平台。不需要 sudo，会自动启用 PATH，装完即可用 cmds / commands。",
                   )}
                 </p>
               </div>

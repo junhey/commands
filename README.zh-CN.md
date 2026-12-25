@@ -45,12 +45,19 @@ cargo install --locked cmds
 安装脚本会自动识别平台并优先下载预编译二进制，没有对应平台的包时改用 `cargo` 构建。
 下载后会用 Release 里同名的 `.sha256` 校验，校验不通过直接中止。
 
-用户级安装，不需要 sudo，也不会改动你的 shell 启动文件。
+用户级安装，不需要 sudo。安装脚本会自动写入 `~/.cmds/env`、挂进当前 shell 的启动文件，
+并创建 `commands` → `cmds` 别名，装完即可在控制台直接使用 `cmds` / `commands`。
 二进制装到 `/usr/local/bin`（该目录存在且可写时），否则装到 `~/.local/bin`。
 
-常用参数：`--bin-dir <目录>`、`--version v0.1.2`、`--force`、`--build`、`--skip-verify`、`--yes`。
-Windows 侧对应 `-BinDir`、`-Version`、`-Force`、`-Build`、`-SkipVerify`、`-Yes`。
+常用参数：`--bin-dir <目录>`、`--version v0.1.2`、`--force`、`--build`、`--skip-verify`、`--no-modify-path`、`--yes`。
+Windows 侧对应 `-BinDir`、`-Version`、`-Force`、`-Build`、`-SkipVerify`、`-NoModifyPath`、`-Yes`。
 把脚本管道给 shell 之前先看一眼内容是个好习惯——站点上的安装对话框有直接查看链接。
+
+```sh
+# 当前终端立刻生效（安装脚本会提示这一步）
+source ~/.cmds/env
+cmds          # 或 commands
+```
 
 ### 预编译平台
 
@@ -106,6 +113,7 @@ cmds config init    # 生成配置模板（可选）
 | `Alt-→` / `Alt-←` | 采纳建议中的一个词 / 按词左移 |
 | `Ctrl-R` | 模糊搜索历史 |
 | `Ctrl-A` `Ctrl-E` `Ctrl-W` `Ctrl-U` `Ctrl-K` `Ctrl-L` | 行首 / 行尾 / 删词 / 删到行首 / 删到行尾 / 清屏 |
+| `Alt/Shift-Enter` / `Ctrl-J` | 插入换行（多行粘贴也会保留换行） |
 | `Ctrl-C` / `Ctrl-D` | 放弃当前输入 / 空行退出 |
 
 完整列表见交互式命令 `help` 或[使用指南](https://junhey.github.io/commands/#guide)。
@@ -178,6 +186,7 @@ cmds -c "cargo test && echo done"      # 执行一条命令
 cmds script.cmds arg1 arg2             # 执行脚本（脚本内可用 $1 $2）
 cmds prompt --status 1 --duration 3500 # 只输出提示符
 cmds init bash|zsh|fish|powershell     # 输出集成脚本
+cmds setup                             # 写入 PATH 并启用到 shell 启动文件（安装脚本也会跑）
 cmds config path|init|reload|show      # 配置管理
 ```
 

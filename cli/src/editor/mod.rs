@@ -143,9 +143,15 @@ impl<'a> Editor<'a> {
                     }
                 }
                 Event::Paste(text) => {
-                    let sanitized = text.replace(['\r'], "");
-                    self.buffer.insert_str(self.cursor, &sanitized);
-                    self.cursor += sanitized.len();
+                    // 括号粘贴：整段进缓冲区，不因中间的换行触发执行。
+                    // 统一 \r\n / \r → \n；只去掉末尾多余的那个换行（和多数终端一致）。
+                    let sanitized = crate::setup::normalize_paste(&text);
+                    if !sanitized.is_empty() {
+                        self.buffer.insert_str(self.cursor, &sanitized);
+                        self.cursor += sanitized.len();
+                        self.history_index = None;
+                        self.menu = None;
+                    }
                 }
                 _ => {}
             }
@@ -562,6 +568,13 @@ impl<'a> Editor<'a> {
                     return Ok(Some(ReadOutcome::Eof));
                 }
                 self.delete_forward();
+            }
+            // Alt/Shift-Enter / Ctrl-J：插入换行（对齐 fish / reedline 的多行编辑）。
+            (KeyCode::Char('j'), true, _) => self.insert_char('\n'),
+            (KeyCode::Enter, ..)
+                if alt || key.modifiers.contains(KeyModifiers::SHIFT) =>
+            {
+                self.insert_char('\n');
             }
             (KeyCode::Enter, ..) => {
                 if self.menu.is_some() {

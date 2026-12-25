@@ -4,7 +4,18 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-25
+
 ### 新增
+
+- **安装后自动启用。** 安装脚本会调用 `cmds setup`：写入 `~/.cmds/env`、挂进当前 shell
+  的启动文件，并创建 `commands` → `cmds` 别名。装完即可 `source ~/.cmds/env` 后直接用
+  `cmds` / `commands`。可用 `--no-modify-path` / `-NoModifyPath` 关掉。也可事后单独跑
+  `cmds setup`。
+
+- **多行粘贴与换行编辑。** 括号粘贴统一 `\r\n` / `\r` → `\n` 并保留内部换行（不再被压成
+  一行）；`Alt-Enter` / `Ctrl-J` 可插入换行。Playground 输入框改为 textarea，粘贴多行
+  同样保留。
 
 - **提示符补上 6 个模块，信息量对齐 starship。** 新增 `$container`、`$git_state`、
   `$git_commit`、`$venv`、`$package`、`$os`、`$shlvl`，共 20 个模块：
@@ -59,7 +70,9 @@
 - 默认 `format` 改为 `$all$line_break$container$shlvl$character`，`$languages`
   新增 `prefix`（默认 `via `），与示例中的 `via  v20.20.2` 一致。前缀跟内容一起
   出现，检测不到语言时不会留下孤立的 `via`。
-- 单元测试 109 → 157。
+- 官网安装说明改为「装完即可用」；Playground 候选计算用 `useDeferredValue` 降载；
+  终端区补 `content-visibility` / `prefers-reduced-motion` 等常见 UI 优化。
+- 单元测试 109 → 157+。
 
 ## [0.2.1] - 2026-09-22
 

@@ -13,6 +13,18 @@
   --line: #e7eae8;
   --mono: "IBM Plex Mono", monospace;
   --radius: 11px;
+  --shadow-soft: 0 10px 30px #1a2a2210;
+  --focus: #64a783;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 * {
   box-sizing: border-box;
@@ -708,11 +720,14 @@ pre {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #4a5448 transparent;
+  scrollbar-gutter: stable;
   flex: 1;
   min-height: 0;
   font-family: var(--mono);
   font-size: var(--terminal-font);
   line-height: 1.65;
+  content-visibility: auto;
+  contain-intrinsic-size: 360px;
 }
 .welcome-line {
   display: flex;
@@ -829,18 +844,29 @@ pre {
 .input-line {
   position: relative;
   gap: 10px;
+  align-items: flex-start;
+}
+.input-line .prompt-chevron {
+  margin-top: 2px;
+}
+.input-line .input-key {
+  margin-top: 4px;
 }
 .input-wrap {
   flex: 1;
   position: relative;
   min-width: 0;
-  height: 26px;
+  min-height: 26px;
 }
+.input-wrap.multiline {
+  align-self: flex-start;
+}
+.input-wrap textarea,
 .input-wrap input {
   position: relative;
   z-index: 2;
   width: 100%;
-  height: 26px;
+  min-height: 26px;
   background: transparent;
   border: 0;
   outline: none;
@@ -849,7 +875,12 @@ pre {
   padding: 0;
   caret-color: #bad2a4;
   border-radius: 0;
+  resize: none;
+  overflow: hidden;
+  line-height: 1.45;
+  field-sizing: content;
 }
+.input-wrap textarea::placeholder,
 .input-wrap input::placeholder {
   color: var(--term-muted);
   font-size: 11px;

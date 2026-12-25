@@ -26,6 +26,9 @@
 .PARAMETER SkipVerify
     Skip the SHA-256 check (not recommended).
 
+.PARAMETER NoModifyPath
+    Install only; do not enable PATH / shell profile hooks.
+
 .EXAMPLE
     irm https://junhey.github.io/commands/install.ps1 | iex
 
@@ -38,7 +41,8 @@ param(
     [string]$Version = 'latest',
     [switch]$Force,
     [switch]$Build,
-    [switch]$SkipVerify
+    [switch]$SkipVerify,
+    [switch]$NoModifyPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -224,21 +228,39 @@ if ($userPath -notlike "*$BinDir*") {
     Write-Ok ((Msg 'added ' '已把 ') + $BinDir + `
         (Msg ' to your user PATH (takes effect in a new terminal)' ' 加入用户 PATH（新开终端生效）'))
 }
+# 当前会话立刻可用
+if (($env:Path -split ';') -notcontains $BinDir) {
+    $env:Path = "$BinDir;" + $env:Path
+}
+
+if (-not $NoModifyPath) {
+    try {
+        $setupOut = & $exe setup --bin-dir $BinDir 2>&1
+        foreach ($line in $setupOut) {
+            if ("$line" -match '^✓\s*(.*)$') {
+                Write-Ok $Matches[1]
+            } elseif ("$line".Trim()) {
+                Write-Info "$line"
+            }
+        }
+    } catch {
+        Write-Warn2 (Msg 'auto-enable failed; run: cmds setup' '自动启用失败，请手动运行：cmds setup')
+    }
+}
 
 Write-Host ''
-# 收尾这段整块分语言写：句子里穿插了命令和配色，逐词拼接容易漏掉空格。
 if ($script:UseZh) {
-    Write-Host '接下来' -ForegroundColor White
-    Write-Host '  • 直接启动：' -NoNewline; Write-Host 'cmds' -ForegroundColor Cyan -NoNewline; Write-Host '（输入 help 查看全部快捷键）'
+    Write-Host '就绪' -ForegroundColor White
+    Write-Host '  • 直接运行：' -NoNewline; Write-Host 'cmds' -ForegroundColor Cyan -NoNewline; Write-Host ' 或 ' -NoNewline; Write-Host 'commands' -ForegroundColor Cyan -NoNewline; Write-Host '（输入 help 查看快捷键）'
     Write-Host '  • 生成配置模板：' -NoNewline; Write-Host 'cmds config init' -ForegroundColor Cyan
     Write-Host '  • 只想用提示符：' -NoNewline; Write-Host 'Invoke-Expression (& cmds init powershell | Out-String)' -ForegroundColor Cyan
     Write-Host ''
     Write-Host '文档：https://junhey.github.io/commands/#guide' -ForegroundColor Blue
 } else {
-    Write-Host 'Next' -ForegroundColor White
-    Write-Host '  • Start it: ' -NoNewline; Write-Host 'cmds' -ForegroundColor Cyan -NoNewline; Write-Host ' (type help for every keybinding)'
+    Write-Host 'Ready' -ForegroundColor White
+    Write-Host '  • Run: ' -NoNewline; Write-Host 'cmds' -ForegroundColor Cyan -NoNewline; Write-Host ' or ' -NoNewline; Write-Host 'commands' -ForegroundColor Cyan -NoNewline; Write-Host ' (type help for keybindings)'
     Write-Host '  • Write a config template: ' -NoNewline; Write-Host 'cmds config init' -ForegroundColor Cyan
-    Write-Host '  • Only want the prompt: ' -NoNewline; Write-Host 'Invoke-Expression (& cmds init powershell | Out-String)' -ForegroundColor Cyan
+    Write-Host '  • Prompt only: ' -NoNewline; Write-Host 'Invoke-Expression (& cmds init powershell | Out-String)' -ForegroundColor Cyan
     Write-Host ''
     Write-Host 'Docs: https://junhey.github.io/commands/#guide' -ForegroundColor Blue
 }

@@ -47,14 +47,22 @@ The installer detects your platform and prefers a prebuilt binary; when no prebu
 matches, it falls back to building with `cargo`. Every download is verified against the matching
 `.sha256` published with the release, and the install aborts if the checksum does not match.
 
-It installs for your user only: no `sudo`, and it never edits your shell startup files.
-The binary goes to `/usr/local/bin` when that directory exists and is writable, otherwise
-`~/.local/bin`.
+It installs for your user only (no `sudo`). The installer writes `~/.cmds/env`, hooks it into
+your shell startup file, and creates a `commands` → `cmds` alias so you can run either name
+right away. The binary goes to `/usr/local/bin` when that directory exists and is writable,
+otherwise `~/.local/bin`.
 
-Common flags: `--bin-dir <dir>`, `--version v0.1.2`, `--force`, `--build`, `--skip-verify`, `--yes`.
-On Windows the equivalents are `-BinDir`, `-Version`, `-Force`, `-Build`, `-SkipVerify`, `-Yes`.
+Common flags: `--bin-dir <dir>`, `--version v0.1.2`, `--force`, `--build`, `--skip-verify`,
+`--no-modify-path`, `--yes`. On Windows the equivalents are `-BinDir`, `-Version`, `-Force`,
+`-Build`, `-SkipVerify`, `-NoModifyPath`, `-Yes`.
 Reading a script before piping it into a shell is a good habit — the install dialog on the website
 links to the source directly.
+
+```sh
+# Use cmds in the current terminal right away (the installer prints this)
+source ~/.cmds/env
+cmds          # or: commands
+```
 
 ### Prebuilt targets
 
@@ -112,6 +120,7 @@ cmds config init    # write a config template (optional)
 | `Alt-→` / `Alt-←` | Accept one word of the suggestion / move left by word |
 | `Ctrl-R` | Fuzzy-search history |
 | `Ctrl-A` `Ctrl-E` `Ctrl-W` `Ctrl-U` `Ctrl-K` `Ctrl-L` | Start of line / end of line / delete word / delete to start / delete to end / clear screen |
+| `Alt/Shift-Enter` / `Ctrl-J` | Insert a newline (multiline paste keeps newlines too) |
 | `Ctrl-C` / `Ctrl-D` | Discard the current line / exit on an empty line |
 
 For the full list run `help` inside the shell, or read the
@@ -188,6 +197,7 @@ cmds -c "cargo test && echo done"      # run a single command
 cmds script.cmds arg1 arg2             # run a script ($1 $2 available inside)
 cmds prompt --status 1 --duration 3500 # print just the prompt
 cmds init bash|zsh|fish|powershell     # print the integration snippet
+cmds setup                             # enable PATH + shell rc (also run by the installer)
 cmds config path|init|reload|show      # manage configuration
 ```
 

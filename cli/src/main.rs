@@ -15,6 +15,7 @@ mod integration;
 mod json;
 mod parser;
 mod prompt;
+mod setup;
 mod shell;
 mod style;
 mod util;
@@ -45,6 +46,7 @@ fn dispatch(args: &[String]) -> i32 {
         }
         Some("prompt") => prompt_mode(&args[1..]),
         Some("init") => init_mode(&args[1..]),
+        Some("setup") => setup_mode(&args[1..]),
         Some("config") => config_mode(&args[1..]),
         Some("--version" | "-V") => {
             println!("cmds {VERSION}");
@@ -215,6 +217,110 @@ fn init_mode(args: &[String]) -> i32 {
     }
 }
 
+fn setup_mode(args: &[String]) -> i32 {
+    let mut modify_path = true;
+    let mut modify_rc = true;
+    let mut create_alias = true;
+    let mut bin_dir: Option<std::path::PathBuf> = None;
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--no-modify-path" => {
+                modify_path = false;
+                index += 1;
+            }
+            "--no-modify-rc" => {
+                modify_rc = false;
+                index += 1;
+            }
+            "--no-alias" => {
+                create_alias = false;
+                index += 1;
+            }
+            "--bin-dir" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!(
+                        "{}",
+                        t!(
+                            "cmds setup: --bin-dir needs a directory",
+                            "cmds setup: --bin-dir 需要目录"
+                        )
+                    );
+                    return 2;
+                };
+                bin_dir = Some(std::path::PathBuf::from(value));
+                index += 2;
+            }
+            "-h" | "--help" => {
+                println!(
+                    "{}",
+                    t!(
+                        "cmds setup — enable cmds in this shell\n\nOptions:\n  --bin-dir <dir>     install directory (default: directory of this binary)\n  --no-modify-path    do not write ~/.cmds/env\n  --no-modify-rc      do not edit shell startup files\n  --no-alias          do not create the `commands` alias\n",
+                        "cmds setup — 在当前 shell 启用 cmds\n\n选项：\n  --bin-dir <目录>    安装目录（默认：本二进制所在目录）\n  --no-modify-path    不写 ~/.cmds/env\n  --no-modify-rc      不改 shell 启动文件\n  --no-alias          不创建 `commands` 别名\n"
+                    )
+                );
+                return 0;
+            }
+            other => {
+                eprintln!(
+                    "{}",
+                    tf!(
+                        "cmds setup: unrecognized argument `{other}`",
+                        "cmds setup: 无法识别的参数 `{other}`"
+                    )
+                );
+                return 2;
+            }
+        }
+    }
+
+    let bin_dir = bin_dir.unwrap_or_else(|| {
+        std::env::current_exe()
+            .ok()
+            .and_then(|path| path.parent().map(|p| p.to_path_buf()))
+            .unwrap_or_else(|| std::path::PathBuf::from("."))
+    });
+
+    let options = setup::SetupOptions {
+        bin_dir,
+        modify_path,
+        modify_rc,
+        create_commands_alias: create_alias,
+    };
+    match setup::run(&options) {
+        Ok(report) => {
+            for message in &report.messages {
+                println!("✓ {message}");
+            }
+            if let Some(env) = &report.env_file {
+                println!(
+                    "{}",
+                    tf!(
+                        "\nTo use cmds in this terminal right away:\n  source {}",
+                        "\n当前终端立刻生效：\n  source {}",
+                        env.display()
+                    )
+                );
+            }
+            println!(
+                "{}",
+                t!(
+                    "Then run `cmds` or `commands`. New terminals pick this up automatically.",
+                    "然后运行 `cmds` 或 `commands`。新开的终端会自动生效。"
+                )
+            );
+            0
+        }
+        Err(error) => {
+            eprintln!(
+                "{}",
+                tf!("cmds setup failed: {error}", "cmds setup 失败：{error}")
+            );
+            1
+        }
+    }
+}
+
 fn config_mode(args: &[String]) -> i32 {
     enable_color_for_stdout();
     let mut shell = Shell::new(load_config(), false);
@@ -245,6 +351,7 @@ Usage:
       --shell <bash|zsh|fish|plain>
   cmds init <bash|zsh|fish|powershell>
                                 print the integration snippet, e.g. eval "$(cmds init bash)"
+  cmds setup [--bin-dir <dir>]  add cmds to PATH and enable it in your shell rc
   cmds config [path|init|reload|show]
                                 show or create the config file
   cmds --version                print the version
@@ -265,6 +372,7 @@ Docs: https://junhey.github.io/commands/#guide"#,
       --shell <bash|zsh|fish|plain>
   cmds init <bash|zsh|fish|powershell>
                                 输出集成脚本，例如：eval "$(cmds init bash)"
+  cmds setup [--bin-dir <目录>]  写入 PATH 并启用到当前 shell 启动文件
   cmds config [path|init|reload|show]
                                 查看/生成配置文件
   cmds --version                查看版本
