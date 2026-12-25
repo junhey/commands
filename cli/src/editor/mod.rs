@@ -65,11 +65,21 @@ impl Menu {
 }
 
 /// 读取一行输入。非 TTY 环境（管道、重定向）退化为普通读取。
-pub fn read_line(shell: &mut Shell, prompt: &Prompt) -> io::Result<ReadOutcome> {
+/// 续行编辑请用 [`read_line_with`]，把已输入内容传回来。
+pub fn read_line_with(
+    shell: &mut Shell,
+    prompt: &Prompt,
+    initial: &str,
+) -> io::Result<ReadOutcome> {
     if !io::stdin().is_tty() {
         return read_line_plain();
     }
-    Editor::new(shell).run(prompt)
+    let mut editor = Editor::new(shell);
+    if !initial.is_empty() {
+        editor.buffer = initial.to_string();
+        editor.cursor = editor.buffer.len();
+    }
+    editor.run(prompt)
 }
 
 fn read_line_plain() -> io::Result<ReadOutcome> {
@@ -489,6 +499,57 @@ impl<'a> Editor<'a> {
         }
     }
 
+    fn line_start(&self) -> usize {
+        self.buffer[..self.cursor]
+            .rfind('\n')
+            .map(|index| index + 1)
+            .unwrap_or(0)
+    }
+
+    fn line_end(&self) -> usize {
+        self.buffer[self.cursor..]
+            .find('\n')
+            .map(|offset| self.cursor + offset)
+            .unwrap_or(self.buffer.len())
+    }
+
+    /// 多行缓冲区内按行移动；若已在边界则返回 false，交给历史翻阅。
+    fn move_line(&mut self, delta: isize) -> bool {
+        if !self.buffer.contains('\n') {
+            return false;
+        }
+        let col = self.cursor - self.line_start();
+        if delta < 0 {
+            let start = self.line_start();
+            if start == 0 {
+                return false;
+            }
+            let prev_end = start - 1;
+            let prev_start = self.buffer[..prev_end]
+                .rfind('\n')
+                .map(|index| index + 1)
+                .unwrap_or(0);
+            let prev_len = prev_end - prev_start;
+            self.cursor = prev_start + col.min(prev_len);
+            true
+        } else if delta > 0 {
+            let end = self.line_end();
+            if end >= self.buffer.len() {
+                return false;
+            }
+            let next_start = end + 1;
+            let next_end = self.buffer[next_start..]
+                .find('\n')
+                .map(|offset| next_start + offset)
+                .unwrap_or(self.buffer.len());
+            let next_len = next_end - next_start;
+            self.cursor = next_start + col.min(next_len);
+            true
+        } else {
+            false
+        }
+    }
+
     fn word_start(&self) -> usize {
         let head = self.buffer[..self.cursor].trim_end();
         head.rfind(|c: char| c.is_whitespace())
@@ -593,14 +654,24 @@ impl<'a> Editor<'a> {
                     menu.move_selection(-1, rows);
                 }
             }
-            (KeyCode::Up, ..) | (KeyCode::Char('p'), true, _) => match self.menu.as_mut() {
-                Some(menu) => menu.move_selection(-1, rows),
-                None => self.history_previous(),
-            },
-            (KeyCode::Down, ..) | (KeyCode::Char('n'), true, _) => match self.menu.as_mut() {
-                Some(menu) => menu.move_selection(1, rows),
-                None => self.history_next(),
-            },
+            (KeyCode::Up, ..) | (KeyCode::Char('p'), true, _) => {
+                if let Some(menu) = self.menu.as_mut() {
+                    menu.move_selection(-1, rows);
+                } else if self.history_index.is_none() && self.move_line(-1) {
+                    // 多行缓冲区内上移一行
+                } else {
+                    self.history_previous();
+                }
+            }
+            (KeyCode::Down, ..) | (KeyCode::Char('n'), true, _) => {
+                if let Some(menu) = self.menu.as_mut() {
+                    menu.move_selection(1, rows);
+                } else if self.history_index.is_none() && self.move_line(1) {
+                    // 多行缓冲区内下移一行
+                } else {
+                    self.history_next();
+                }
+            }
             (KeyCode::Esc, ..) => {
                 self.menu = None;
                 self.search = None;
@@ -618,10 +689,18 @@ impl<'a> Editor<'a> {
                     self.move_right();
                 }
             }
-            (KeyCode::Home, ..) | (KeyCode::Char('a'), true, _) => self.cursor = 0,
-            (KeyCode::End, ..) | (KeyCode::Char('e'), true, _) | (KeyCode::Char('f'), true, _) => {
-                self.accept_suggestion()
+            (KeyCode::Home, ..) | (KeyCode::Char('a'), true, _) => {
+                // 多行时 Home / Ctrl-A 到当前逻辑行行首，而不是整段开头。
+                self.cursor = self.line_start();
             }
+            (KeyCode::End, ..) | (KeyCode::Char('e'), true, _) => {
+                if self.cursor == self.buffer.len() && self.ghost.is_some() {
+                    self.accept_suggestion();
+                } else {
+                    self.cursor = self.line_end();
+                }
+            }
+            (KeyCode::Char('f'), true, _) => self.accept_suggestion(),
             (KeyCode::Backspace, ..) => {
                 if self.search.is_some() {
                     if let Some(term) = self.search.as_mut() {

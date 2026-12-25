@@ -121,7 +121,7 @@ cmds config init    # write a config template (optional)
 | `Alt-→` / `Alt-←` | Accept one word of the suggestion / move left by word |
 | `Ctrl-R` | Fuzzy-search history |
 | `Ctrl-A` `Ctrl-E` `Ctrl-W` `Ctrl-U` `Ctrl-K` `Ctrl-L` | Start of line / end of line / delete word / delete to start / delete to end / clear screen |
-| `Alt/Shift-Enter` / `Ctrl-J` | Insert a newline (multiline paste keeps newlines too) |
+| `Alt/Shift-Enter` / `Ctrl-J` | Insert a newline; multiline paste keeps lines and runs them on Enter |
 | `Ctrl-C` / `Ctrl-D` | Discard the current line / exit on an empty line |
 
 For the full list run `help` inside the shell, or read the

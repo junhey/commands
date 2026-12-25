@@ -20,28 +20,24 @@ pub enum ShellKind {
 
 impl ShellKind {
     pub fn detect() -> Self {
-        if cfg!(windows) {
-            // Windows 安装脚本走 PowerShell；命令行里 SHELL 往往为空。
-            return Self::PowerShell;
-        }
-        let shell = std::env::var("SHELL").unwrap_or_default();
+        // Windows 上也先看 SHELL（Git Bash / MSYS），没有再默认 PowerShell。
+        let shell = std::env::var("SHELL")
+            .or_else(|_| std::env::var("CMDS_SHELL"))
+            .unwrap_or_default();
         let name = Path::new(&shell)
             .file_name()
             .and_then(|s| s.to_str())
-            .unwrap_or("");
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let name = name.strip_suffix(".exe").unwrap_or(&name);
         match name {
             "zsh" => Self::Zsh,
-            "bash" => Self::Bash,
+            "bash" | "sh" => Self::Bash,
             "fish" => Self::Fish,
             "pwsh" | "powershell" => Self::PowerShell,
-            _ => {
-                // macOS 默认 zsh；其它 Unix 偏 bash。
-                if cfg!(target_os = "macos") {
-                    Self::Zsh
-                } else {
-                    Self::Bash
-                }
-            }
+            _ if cfg!(windows) => Self::PowerShell,
+            _ if cfg!(target_os = "macos") => Self::Zsh,
+            _ => Self::Bash,
         }
     }
 
@@ -114,22 +110,29 @@ pub fn run(options: &SetupOptions) -> io::Result<SetupReport> {
         }
     }
 
-    if !options.modify_path && !options.modify_rc {
-        return Ok(report);
+    let home = cmds_home();
+    let env_path = home.join("env");
+
+    if options.modify_path {
+        fs::create_dir_all(&home)?;
+        write_env_file(&env_path, &bin_display)?;
+        report.env_file = Some(env_path.clone());
+        report.messages.push(tf!(
+            "wrote PATH helper: {}",
+            "已写入 PATH 助手：{}",
+            env_path.display()
+        ));
     }
 
-    let home = cmds_home();
-    fs::create_dir_all(&home)?;
-    let env_path = home.join("env");
-    write_env_file(&env_path, &bin_display)?;
-    report.env_file = Some(env_path.clone());
-    report.messages.push(tf!(
-        "wrote PATH helper: {}",
-        "已写入 PATH 助手：{}",
-        env_path.display()
-    ));
-
     if options.modify_rc {
+        // rc 钩子会 source env；若只改 rc 不写 env，仍确保有一份可用的 env。
+        if !env_path.exists() {
+            fs::create_dir_all(&home)?;
+            write_env_file(&env_path, &bin_display)?;
+            report.env_file = Some(env_path.clone());
+        } else if report.env_file.is_none() {
+            report.env_file = Some(env_path.clone());
+        }
         let shell = ShellKind::detect();
         match ensure_rc_hook(
             shell,
@@ -211,8 +214,26 @@ fn ensure_commands_alias(bin_dir: &Path) -> io::Result<bool> {
     } else {
         "commands"
     });
-    if !cmds.exists() || alias.exists() {
+    if !cmds.exists() {
         return Ok(false);
+    }
+    // 已有别名但比 cmds 旧（Windows 是复制）：覆盖升级。
+    if alias.exists() {
+        let stale = match (fs::metadata(&cmds), fs::metadata(&alias)) {
+            (Ok(src), Ok(dst)) => {
+                let src_time = src.modified().ok();
+                let dst_time = dst.modified().ok();
+                match (src_time, dst_time) {
+                    (Some(a), Some(b)) => a > b,
+                    _ => src.len() != dst.len(),
+                }
+            }
+            _ => false,
+        };
+        if !stale {
+            return Ok(false);
+        }
+        let _ = fs::remove_file(&alias);
     }
     #[cfg(unix)]
     {
@@ -262,10 +283,19 @@ fn ensure_rc_hook(
     }
     let existing = fs::read_to_string(&rc).unwrap_or_default();
     let block = build_rc_block(shell, bin_dir, env_path, cmds_bin, install_prompt);
-    let has_marker = existing.contains(MARKER_BEGIN);
-    let has_prompt = block_has_prompt(&existing);
+    let marked = marked_section(&existing);
+    let has_marker = marked.is_some();
+    let marked_text = marked.unwrap_or("");
+    let has_prompt = block_has_prompt(marked_text);
+    // bash/zsh 的 PATH 在 ~/.cmds/env 里刷新；Fish/PS 把 bin_dir 写死在 rc 里。
+    let path_stale = match shell {
+        ShellKind::Fish | ShellKind::PowerShell => has_marker && !marked_text.contains(bin_dir),
+        _ => has_marker && install_prompt && has_prompt && !marked_text.contains(cmds_bin),
+    };
+    let needs_prompt_upgrade = install_prompt && !has_prompt;
+    let needs_rewrite = has_marker && (needs_prompt_upgrade || path_stale);
 
-    if has_marker && (!install_prompt || has_prompt) {
+    if has_marker && !needs_rewrite {
         return Ok(Some((
             rc,
             HookOutcome {
@@ -276,15 +306,15 @@ fn ensure_rc_hook(
         )));
     }
 
-    if has_marker && install_prompt && !has_prompt {
-        // 旧版 setup 只写了 PATH：就地替换标记块，补上提示符集成。
+    if needs_rewrite {
+        // 旧版只写 PATH、或 bin_dir 变了：就地替换标记块。
         let updated = replace_marked_block(&existing, &block);
         fs::write(&rc, updated)?;
         return Ok(Some((
             rc,
             HookOutcome {
                 wrote: true,
-                prompt: true,
+                prompt: install_prompt || has_prompt,
                 kind: HookKind::Upgraded,
             },
         )));
@@ -300,6 +330,15 @@ fn ensure_rc_hook(
             kind: HookKind::Created,
         },
     )))
+}
+
+fn marked_section(text: &str) -> Option<&str> {
+    let start = text.find(MARKER_BEGIN)?;
+    let after = start + MARKER_BEGIN.len();
+    let end = text[after..]
+        .find(MARKER_END)
+        .map(|offset| after + offset + MARKER_END.len())?;
+    Some(&text[start..end])
 }
 
 fn block_has_prompt(text: &str) -> bool {
@@ -426,13 +465,30 @@ fn rc_path(shell: ShellKind) -> Option<PathBuf> {
         ShellKind::PowerShell => {
             #[cfg(windows)]
             {
-                if let Some(docs) = std::env::var_os("USERPROFILE") {
-                    return Some(
-                        PathBuf::from(docs)
-                            .join("Documents")
-                            .join("PowerShell")
-                            .join("Microsoft.PowerShell_profile.ps1"),
-                    );
+                if let Some(profile) = std::env::var_os("USERPROFILE") {
+                    let docs = PathBuf::from(profile).join("Documents");
+                    // pwsh 7+ 用 PowerShell/；Windows PowerShell 5.1 用 WindowsPowerShell/。
+                    // 已有哪个写哪个；都没有则按当前进程猜，再退到 pwsh 路径。
+                    let pwsh = docs
+                        .join("PowerShell")
+                        .join("Microsoft.PowerShell_profile.ps1");
+                    let winps = docs
+                        .join("WindowsPowerShell")
+                        .join("Microsoft.PowerShell_profile.ps1");
+                    if pwsh.exists() {
+                        return Some(pwsh);
+                    }
+                    if winps.exists() {
+                        return Some(winps);
+                    }
+                    let exe = std::env::args()
+                        .next()
+                        .unwrap_or_default()
+                        .to_ascii_lowercase();
+                    if exe.contains("powershell") && !exe.contains("pwsh") {
+                        return Some(winps);
+                    }
+                    return Some(pwsh);
                 }
             }
             Some(home.join(".config/powershell/Microsoft.PowerShell_profile.ps1"))
@@ -509,6 +565,36 @@ mod tests {
         assert!(rc.contains(MARKER_BEGIN));
         assert!(rc.contains("__cmds_prompt") || rc.contains("prompt --shell"));
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_modify_path_skips_env_file() {
+        let dir = std::env::temp_dir().join(format!("cmds-setup-nopath-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join("cmds"), b"x").unwrap();
+        let home = dir.join("home");
+        fs::create_dir_all(&home).unwrap();
+        unsafe {
+            std::env::set_var("HOME", &home);
+            std::env::set_var("USERPROFILE", &home);
+            std::env::remove_var("ZDOTDIR");
+            std::env::set_var("SHELL", "/bin/zsh");
+        }
+
+        let report = run(&SetupOptions {
+            bin_dir: bin,
+            modify_path: false,
+            modify_rc: false,
+            create_commands_alias: false,
+            install_prompt: false,
+        })
+        .expect("setup");
+        assert!(report.env_file.is_none());
+        assert!(!home.join(".cmds/env").exists());
         let _ = fs::remove_dir_all(&dir);
     }
 

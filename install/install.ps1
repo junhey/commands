@@ -164,26 +164,39 @@ function Install-FromSource {
             '没有预编译包，也没有 cargo；请先安装 Rust：https://rustup.rs')
         return $false
     }
-    $root = Split-Path $Destination -Parent
+    # cargo --root 会把二进制放到 <root>\bin\；我们的布局是 <Destination>\cmds.exe，
+    # 所以用 Destination 当 root，再把 bin\cmds.exe 挪到 Destination 根目录。
+    New-Item -ItemType Directory -Path $Destination -Force | Out-Null
 
-    # Prefer crates.io: proper version semantics, no need to clone the repo.
+    function Invoke-CargoInstall {
+        param([string[]]$ExtraArgs)
+        & cargo install --locked --root $Destination @ExtraArgs cmds
+        return $LASTEXITCODE -eq 0
+    }
+
+    $ok = $false
     if ($Version -eq 'latest') {
         Write-Info (Msg 'installing from crates.io (first build takes about a minute)' `
             '从 crates.io 安装（首次编译约 1 分钟）')
-        cargo install --locked --root $root cmds
+        $ok = Invoke-CargoInstall @()
     } else {
         Write-Info ((Msg 'installing from crates.io: ' '从 crates.io 安装 ') + $Version + `
             (Msg ' (first build takes about a minute)' '（首次编译约 1 分钟）'))
-        # --version takes vX.Y.Z but cargo wants X.Y.Z
-        cargo install --locked --root $root --version $Version.TrimStart('v') cmds
+        $ok = Invoke-CargoInstall @('--version', $Version.TrimStart('v'))
     }
-    if ($LASTEXITCODE -eq 0) { return $true }
+    if (-not $ok) {
+        Write-Warn2 (Msg 'crates.io install did not succeed, building from the repository' `
+            'crates.io 安装未成功，改从仓库源码构建')
+        $ok = Invoke-CargoInstall @('--git', "https://github.com/$Repo")
+    }
+    if (-not $ok) { return $false }
 
-    # That version may not be on crates.io yet; fall back to the repository.
-    Write-Warn2 (Msg 'crates.io install did not succeed, building from the repository' `
-        'crates.io 安装未成功，改从仓库源码构建')
-    cargo install --locked --git "https://github.com/$Repo" --root $root cmds
-    return $LASTEXITCODE -eq 0
+    $built = Join-Path $Destination 'bin\cmds.exe'
+    $target = Join-Path $Destination 'cmds.exe'
+    if (Test-Path $built) {
+        Copy-Item $built $target -Force
+    }
+    return (Test-Path $target)
 }
 
 Write-Host ''

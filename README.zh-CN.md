@@ -114,7 +114,7 @@ cmds config init    # 生成配置模板（可选）
 | `Alt-→` / `Alt-←` | 采纳建议中的一个词 / 按词左移 |
 | `Ctrl-R` | 模糊搜索历史 |
 | `Ctrl-A` `Ctrl-E` `Ctrl-W` `Ctrl-U` `Ctrl-K` `Ctrl-L` | 行首 / 行尾 / 删词 / 删到行首 / 删到行尾 / 清屏 |
-| `Alt/Shift-Enter` / `Ctrl-J` | 插入换行（多行粘贴也会保留换行） |
+| `Alt/Shift-Enter` / `Ctrl-J` | 插入换行；多行粘贴保留换行，Enter 后按行执行 |
 | `Ctrl-C` / `Ctrl-D` | 放弃当前输入 / 空行退出 |
 
 完整列表见交互式命令 `help` 或[使用指南](https://junhey.github.io/commands/#guide)。

@@ -10,6 +10,16 @@
   写进当前 shell 的启动文件，新开终端直接看到 cmds 提示符。可用 `--no-prompt` 关掉；
   旧版只写了 PATH 的钩子会就地升级。
 
+### 修复
+
+- `cmds setup --no-modify-path` / `--no-modify-rc` 真正生效（此前几乎总是写 env）。
+- Windows：`cargo` 回退安装落到正确的 `cmds.exe` 路径；setup 提示改为 PowerShell 写法。
+- Windows：识别 Git Bash 的 `$SHELL`；PowerShell 5.1 / pwsh 的 profile 路径都会照顾到。
+- 多行粘贴按行执行（不再拼成一条怪命令）；续行编辑能看见并改已输入内容。
+- 多行下 Home/↑↓ 按逻辑行移动；换行后语法高亮按新命令着色。
+- 历史去重后重写文件，避免重启又冒出重复行；`commands` 别名过期会覆盖升级。
+- Fish/PS 换安装目录后会更新 rc 里写死的路径；提示符升级只看标记块本身。
+
 ## [0.2.2] - 2026-12-25
 
 ### 新增

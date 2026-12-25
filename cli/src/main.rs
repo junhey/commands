@@ -286,6 +286,7 @@ fn setup_mode(args: &[String]) -> i32 {
             .unwrap_or_else(|| std::path::PathBuf::from("."))
     });
 
+    let bin_display = bin_dir.to_string_lossy().replace('/', "\\");
     let options = setup::SetupOptions {
         bin_dir,
         modify_path,
@@ -298,12 +299,29 @@ fn setup_mode(args: &[String]) -> i32 {
             for message in &report.messages {
                 println!("✓ {message}");
             }
-            if let Some(env) = &report.env_file {
+            println!();
+            if cfg!(windows) {
+                println!(
+                    "{}",
+                    t!(
+                        "Open a new terminal for PATH / prompt to take effect in PowerShell.",
+                        "请新开一个终端，PowerShell 里的 PATH / 提示符才会生效。"
+                    )
+                );
                 println!(
                     "{}",
                     tf!(
-                        "\nTo use cmds in this terminal right away:\n  source {}",
-                        "\n当前终端立刻生效：\n  source {}",
+                        "This window:  $env:Path = '{};' + $env:Path",
+                        "当前窗口：  $env:Path = '{};' + $env:Path",
+                        bin_display
+                    )
+                );
+            } else if let Some(env) = &report.env_file {
+                println!(
+                    "{}",
+                    tf!(
+                        "This terminal:  source {}",
+                        "当前终端：  source {}",
                         env.display()
                     )
                 );
@@ -367,7 +385,8 @@ Usage:
       --shell <bash|zsh|fish|plain>
   cmds init <bash|zsh|fish|powershell>
                                 print the integration snippet, e.g. eval "$(cmds init bash)"
-  cmds setup [--bin-dir <dir>]  add cmds to PATH and enable it in your shell rc
+  cmds setup [options]          enable PATH + prompt in your shell rc
+                                  (see: cmds setup --help)
   cmds config [path|init|reload|show]
                                 show or create the config file
   cmds --version                print the version
@@ -388,7 +407,8 @@ Docs: https://junhey.github.io/commands/#guide"#,
       --shell <bash|zsh|fish|plain>
   cmds init <bash|zsh|fish|powershell>
                                 输出集成脚本，例如：eval "$(cmds init bash)"
-  cmds setup [--bin-dir <目录>]  写入 PATH 并启用到当前 shell 启动文件
+  cmds setup [选项]             写入 PATH + 提示符到 shell 启动文件
+                                  （详见：cmds setup --help）
   cmds config [path|init|reload|show]
                                 查看/生成配置文件
   cmds --version                查看版本

@@ -510,6 +510,14 @@ mod tests {
     }
 
     #[test]
+    fn runs_multiline_paste_as_separate_commands() {
+        let mut shell = Shell::new(Config::default(), false);
+        let status = run_script(&mut shell, "false\ntrue\n");
+        assert_eq!(status, 0);
+        assert_eq!(shell.last_status, 0);
+    }
+
+    #[test]
     fn runs_script_with_continuation() {
         let mut sh = shell();
         let file = std::env::temp_dir().join(format!("cmds-script-{}.txt", std::process::id()));

@@ -18,6 +18,12 @@ pub fn spans(shell: &mut Shell, line: &str, config: &Config) -> Vec<(Range<usize
         let rest = &line[index..];
         let Some(ch) = rest.chars().next() else { break };
 
+        if ch == '\n' {
+            // 换行后下一词按新命令着色（多行粘贴 / Alt-Enter）。
+            expect_command = true;
+            index += ch.len_utf8();
+            continue;
+        }
         if ch.is_whitespace() {
             index += ch.len_utf8();
             continue;
@@ -120,6 +126,16 @@ pub fn style_at(spans: &[(Range<usize>, String)], index: usize) -> &str {
 mod tests {
     use super::*;
     use crate::config::Config;
+
+    #[test]
+    fn treats_command_after_newline_as_command() {
+        let mut shell = Shell::new(Config::default(), false);
+        let config = Config::default();
+        let spans = spans(&mut shell, "help\npwd", &config);
+        assert_eq!(style_at(&spans, 0), config.highlight.valid_command);
+        let pwd_at = "help\n".len();
+        assert_eq!(style_at(&spans, pwd_at), config.highlight.valid_command);
+    }
 
     #[test]
     fn marks_valid_and_invalid_commands() {

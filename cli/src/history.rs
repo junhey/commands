@@ -89,7 +89,11 @@ impl History {
         if self.ignore_space && raw.starts_with(' ') {
             return;
         }
-        let command = raw.trim();
+        // 只判断是否为空；保留多行与行内空白，避免把粘贴内容修坏。
+        if raw.trim().is_empty() {
+            return;
+        }
+        let command = raw.trim_end_matches(['\r', '\n']);
         if command.is_empty() {
             return;
         }
@@ -107,13 +111,23 @@ impl History {
         {
             return;
         }
+        let deduped = self.dedup
+            && self
+                .entries
+                .iter()
+                .any(|entry| entry.command == command);
         let entry = Entry {
             command: command.to_string(),
             timestamp: util::now_secs(),
         };
         let line = encode_line(&entry);
         self.push(entry);
-        self.append_line(&line);
+        if deduped {
+            // 去重改了内存顺序，磁盘跟着重写，避免重启后重复行回流。
+            let _ = self.rewrite();
+        } else {
+            self.append_line(&line);
+        }
     }
 
     fn append_line(&self, line: &str) {

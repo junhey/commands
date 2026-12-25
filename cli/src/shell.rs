@@ -370,12 +370,10 @@ pub fn run_interactive(shell: &mut Shell) -> i32 {
             } else {
                 shell.continuation_prompt()
             };
-            match editor::read_line(shell, &prompt) {
+            // 续行时把已输入内容带回编辑器，避免「看不见上一行」。
+            match editor::read_line_with(shell, &prompt, &buffer) {
                 Ok(ReadOutcome::Line(line)) => {
-                    if !buffer.is_empty() {
-                        buffer.push('\n');
-                    }
-                    buffer.push_str(&line);
+                    buffer = line;
                     if parser::needs_continuation(&buffer) {
                         continue;
                     }
@@ -410,7 +408,12 @@ pub fn run_interactive(shell: &mut Shell) -> i32 {
 
         shell.history.record(&line);
         let started = Instant::now();
-        let status = exec::run_line(shell, &line);
+        // 多行粘贴按脚本执行（换行分隔命令），与 fish / 脚本文件一致。
+        let status = if line.contains('\n') {
+            exec::run_script(shell, &line)
+        } else {
+            exec::run_line(shell, &line)
+        };
         shell.last_duration_ms = started.elapsed().as_millis();
         shell.last_status = status;
 

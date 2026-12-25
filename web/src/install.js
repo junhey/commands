@@ -56,8 +56,8 @@ export function installMethods(origin, base = "/") {
         command: `curl -fsSL ${shUrl} | sh`,
         inspect: shUrl,
         note: t(
-          "Supports x86_64 / aarch64 / armv7 / riscv64. Installs to /usr/local/bin when writable, otherwise ~/.local/bin.",
-          "支持 x86_64 / aarch64 / armv7 / riscv64。安装目录默认 /usr/local/bin，不可写时自动改用 ~/.local/bin。",
+          "Supports x86_64 / aarch64 / armv7 / riscv64. Enables PATH + prompt integration automatically and creates a `commands` alias. Installs to /usr/local/bin when writable, otherwise ~/.local/bin.",
+          "支持 x86_64 / aarch64 / armv7 / riscv64。会自动写入 PATH、挂上提示符集成，并创建 `commands` 别名。安装目录默认 /usr/local/bin，不可写时改用 ~/.local/bin。",
         ),
       },
       {
@@ -103,11 +103,11 @@ export const nextSteps = [
     },
     get body() {
       return t(
-        `After install, source ~/.cmds/env (or open a new terminal). PATH and the cmds prompt are already hooked up; run ${BRAND.bin} or commands anytime.`,
-        `安装后执行 source ~/.cmds/env（或新开终端）。PATH 与提示符已自动挂好；随时可运行 ${BRAND.bin} 或 commands。`,
+        `After install, open a new terminal (or on Unix: source ~/.cmds/env). PATH and the cmds prompt are already hooked up; run ${BRAND.bin} or commands anytime.`,
+        `安装后新开一个终端（Unix 也可 source ~/.cmds/env）。PATH 与提示符已自动挂好；随时可运行 ${BRAND.bin} 或 commands。`,
       );
     },
-    command: `source ~/.cmds/env && ${BRAND.bin}`,
+    command: BRAND.bin,
   },
   {
     get title() {
