@@ -4,34 +4,20 @@
 
 ## [Unreleased]
 
-### 新增
-
-- **安装 / `cmds setup` 默认挂上提示符集成。** 除 PATH 外，还会把 `cmds init <shell>`
-  写进当前 shell 的启动文件，新开终端直接看到 cmds 提示符。可用 `--no-prompt` 关掉；
-  旧版只写了 PATH 的钩子会就地升级。
-
-### 修复
-
-- `cmds setup --no-modify-path` / `--no-modify-rc` 真正生效（此前几乎总是写 env）。
-- Windows：`cargo` 回退安装落到正确的 `cmds.exe` 路径；setup 提示改为 PowerShell 写法。
-- Windows：识别 Git Bash 的 `$SHELL`；PowerShell 5.1 / pwsh 的 profile 路径都会照顾到。
-- 多行粘贴按行执行（不再拼成一条怪命令）；续行编辑能看见并改已输入内容。
-- 多行下 Home/↑↓ 按逻辑行移动；换行后语法高亮按新命令着色。
-- 历史去重后重写文件，避免重启又冒出重复行；`commands` 别名过期会覆盖升级。
-- Fish/PS 换安装目录后会更新 rc 里写死的路径；提示符升级只看标记块本身。
-
 ## [0.2.2] - 2026-12-25
 
 ### 新增
 
-- **安装后自动启用。** 安装脚本会调用 `cmds setup`：写入 `~/.cmds/env`、挂进当前 shell
-  的启动文件，并创建 `commands` → `cmds` 别名。装完即可 `source ~/.cmds/env` 后直接用
-  `cmds` / `commands`。可用 `--no-modify-path` / `-NoModifyPath` 关掉。也可事后单独跑
-  `cmds setup`。
+- **安装后自动启用（含提示符）。** 安装脚本会调用 `cmds setup`：写入 `~/.cmds/env`、
+  把 PATH 与 `cmds init <shell>` 挂进当前 shell 的启动文件，并创建 `commands` → `cmds`
+  别名。装完后新开终端即可用 `cmds` / `commands`，现有 bash/zsh/fish/PowerShell 也会
+  带上 cmds 提示符。可用 `--no-modify-path` / `-NoModifyPath` 关掉整段启用，或
+  `cmds setup --no-prompt` 只跳过提示符。旧版只写了 PATH 的钩子会就地升级。
 
-- **多行粘贴与换行编辑。** 括号粘贴统一 `\r\n` / `\r` → `\n` 并保留内部换行（不再被压成
-  一行）；`Alt-Enter` / `Ctrl-J` 可插入换行。Playground 输入框改为 textarea，粘贴多行
-  同样保留。
+- **多行粘贴与换行编辑。** 括号粘贴统一 `\r\n` / `\r` → `\n` 并保留内部换行；
+  `Alt/Shift-Enter` / `Ctrl-J` 可插入换行；Enter 后按行执行（与脚本一致）。
+  续行编辑能看见并改已输入内容；多行下 Home/↑↓ 按逻辑行移动。Playground 输入框
+  改为 textarea，粘贴多行同样保留。
 
 - **提示符补上 6 个模块，信息量对齐 starship。** 新增 `$container`、`$git_state`、
   `$git_commit`、`$venv`、`$package`、`$os`、`$shlvl`，共 20 个模块：
@@ -88,7 +74,16 @@
   出现，检测不到语言时不会留下孤立的 `via`。
 - 官网安装说明改为「装完即可用」；Playground 候选计算用 `useDeferredValue` 降载；
   终端区补 `content-visibility` / `prefers-reduced-motion` 等常见 UI 优化。
-- 单元测试 109 → 157+。
+- 单元测试 109 → 165。
+
+### 修复
+
+- `cmds setup --no-modify-path` / `--no-modify-rc` 真正生效（此前几乎总是写 env）。
+- Windows：`cargo` 回退安装落到正确的 `cmds.exe` 路径；setup 提示改为 PowerShell 写法。
+- Windows：识别 Git Bash 的 `$SHELL`；PowerShell 5.1 / pwsh 的 profile 路径都会照顾到。
+- 多行粘贴不再拼成一条怪命令；换行后语法高亮按新命令着色。
+- 历史去重后重写文件，避免重启又冒出重复行；`commands` 别名过期会覆盖升级。
+- Fish/PS 换安装目录后会更新 rc 里写死的路径；提示符升级只看标记块本身。
 
 ## [0.2.1] - 2026-09-22
 
