@@ -429,15 +429,15 @@ fi
 
 printf '\n%s\n' "${BOLD}$(msg "Ready" "就绪")${RESET}"
 if [ -n "$USE_ZH" ]; then
-	printf '  %s\n' "• 当前终端立刻生效：${CYAN}source ~/.cmds/env${RESET}"
-	printf '  %s\n' "• 然后运行：${CYAN}cmds${RESET} 或 ${CYAN}commands${RESET}（输入 ${BOLD}help${RESET} 查看快捷键）"
+	printf '  %s\n' "• 当前终端立刻生效：${CYAN}source ~/.cmds/env${RESET}（或新开一个终端）"
+	printf '  %s\n' "• 新终端会自动带上 cmds 提示符；也可运行 ${CYAN}cmds${RESET} / ${CYAN}commands${RESET}"
 	printf '  %s\n' "• 生成配置模板：${CYAN}cmds config init${RESET}"
-	printf '  %s\n' "• 只想用提示符：${CYAN}eval \"\$(cmds init bash)\"${RESET} / ${CYAN}cmds init fish | source${RESET}"
+	printf '  %s\n' "• 不要提示符集成？重装时加 ${CYAN}--no-modify-path${RESET}，或跑 ${CYAN}cmds setup --no-prompt${RESET}"
 	printf '\n%s\n\n' "文档：${BLUE}https://junhey.github.io/commands/#guide${RESET}"
 else
-	printf '  %s\n' "• Enable in this terminal: ${CYAN}source ~/.cmds/env${RESET}"
-	printf '  %s\n' "• Then run: ${CYAN}cmds${RESET} or ${CYAN}commands${RESET} (type ${BOLD}help${RESET} for keybindings)"
+	printf '  %s\n' "• Enable in this terminal: ${CYAN}source ~/.cmds/env${RESET} (or open a new one)"
+	printf '  %s\n' "• New terminals get the cmds prompt; or run ${CYAN}cmds${RESET} / ${CYAN}commands${RESET}"
 	printf '  %s\n' "• Write a config template: ${CYAN}cmds config init${RESET}"
-	printf '  %s\n' "• Prompt only: ${CYAN}eval \"\$(cmds init bash)\"${RESET} / ${CYAN}cmds init fish | source${RESET}"
+	printf '  %s\n' "• Skip prompt integration: reinstall with ${CYAN}--no-modify-path${RESET}, or run ${CYAN}cmds setup --no-prompt${RESET}"
 	printf '\n%s\n\n' "Docs: ${BLUE}https://junhey.github.io/commands/#guide${RESET}"
 fi

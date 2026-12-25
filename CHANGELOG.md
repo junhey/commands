@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **安装 / `cmds setup` 默认挂上提示符集成。** 除 PATH 外，还会把 `cmds init <shell>`
+  写进当前 shell 的启动文件，新开终端直接看到 cmds 提示符。可用 `--no-prompt` 关掉；
+  旧版只写了 PATH 的钩子会就地升级。
+
 ## [0.2.2] - 2026-12-25
 
 ### 新增

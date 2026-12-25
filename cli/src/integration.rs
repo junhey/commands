@@ -6,9 +6,13 @@ fn binary() -> String {
         .unwrap_or_else(|_| "cmds".to_string())
 }
 
-/// 返回可直接 `eval` 的集成脚本。
+/// 返回可直接 `eval` 的集成脚本（二进制路径取自当前可执行文件）。
 pub fn script(target: &str) -> Option<String> {
-    let cmds = binary();
+    script_for(target, &binary())
+}
+
+/// 指定 `cmds` 路径生成集成脚本（安装 / setup 用绝对路径，避免 PATH 尚未生效）。
+pub fn script_for(target: &str, cmds: &str) -> Option<String> {
     // 注释会被 eval 进用户的 shell 配置，算用户可见文案，跟着界面语言走。
     let script = match target {
         "bash" => format!(
@@ -90,5 +94,12 @@ mod tests {
         let script = script("bash").unwrap();
         assert!(script.contains("PROMPT_COMMAND"));
         assert!(script.contains("--shell bash"));
+    }
+
+    #[test]
+    fn script_for_uses_the_given_binary_path() {
+        let script = script_for("zsh", "/opt/cmds/bin/cmds").unwrap();
+        assert!(script.contains("/opt/cmds/bin/cmds"));
+        assert!(script.contains("__cmds_prompt"));
     }
 }

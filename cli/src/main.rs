@@ -221,6 +221,7 @@ fn setup_mode(args: &[String]) -> i32 {
     let mut modify_path = true;
     let mut modify_rc = true;
     let mut create_alias = true;
+    let mut install_prompt = true;
     let mut bin_dir: Option<std::path::PathBuf> = None;
     let mut index = 0usize;
     while index < args.len() {
@@ -235,6 +236,10 @@ fn setup_mode(args: &[String]) -> i32 {
             }
             "--no-alias" => {
                 create_alias = false;
+                index += 1;
+            }
+            "--no-prompt" => {
+                install_prompt = false;
                 index += 1;
             }
             "--bin-dir" => {
@@ -255,8 +260,8 @@ fn setup_mode(args: &[String]) -> i32 {
                 println!(
                     "{}",
                     t!(
-                        "cmds setup — enable cmds in this shell\n\nOptions:\n  --bin-dir <dir>     install directory (default: directory of this binary)\n  --no-modify-path    do not write ~/.cmds/env\n  --no-modify-rc      do not edit shell startup files\n  --no-alias          do not create the `commands` alias\n",
-                        "cmds setup — 在当前 shell 启用 cmds\n\n选项：\n  --bin-dir <目录>    安装目录（默认：本二进制所在目录）\n  --no-modify-path    不写 ~/.cmds/env\n  --no-modify-rc      不改 shell 启动文件\n  --no-alias          不创建 `commands` 别名\n"
+                        "cmds setup — enable cmds in this shell\n\nOptions:\n  --bin-dir <dir>     install directory (default: directory of this binary)\n  --no-modify-path    do not write ~/.cmds/env\n  --no-modify-rc      do not edit shell startup files\n  --no-alias          do not create the `commands` alias\n  --no-prompt         do not install prompt integration (cmds init)\n",
+                        "cmds setup — 在当前 shell 启用 cmds\n\n选项：\n  --bin-dir <目录>    安装目录（默认：本二进制所在目录）\n  --no-modify-path    不写 ~/.cmds/env\n  --no-modify-rc      不改 shell 启动文件\n  --no-alias          不创建 `commands` 别名\n  --no-prompt         不挂提示符集成（cmds init）\n"
                     )
                 );
                 return 0;
@@ -286,6 +291,7 @@ fn setup_mode(args: &[String]) -> i32 {
         modify_path,
         modify_rc,
         create_commands_alias: create_alias,
+        install_prompt,
     };
     match setup::run(&options) {
         Ok(report) => {
@@ -302,13 +308,23 @@ fn setup_mode(args: &[String]) -> i32 {
                     )
                 );
             }
-            println!(
-                "{}",
-                t!(
-                    "Then run `cmds` or `commands`. New terminals pick this up automatically.",
-                    "然后运行 `cmds` 或 `commands`。新开的终端会自动生效。"
-                )
-            );
+            if report.prompt_enabled {
+                println!(
+                    "{}",
+                    t!(
+                        "New terminals get the cmds prompt automatically. You can also run `cmds` or `commands` as a full shell.",
+                        "新开的终端会自动带上 cmds 提示符。也可以直接运行 `cmds` 或 `commands` 作为完整 shell。"
+                    )
+                );
+            } else {
+                println!(
+                    "{}",
+                    t!(
+                        "Then run `cmds` or `commands`. New terminals pick PATH up automatically.",
+                        "然后运行 `cmds` 或 `commands`。新开的终端会自动带上 PATH。"
+                    )
+                );
+            }
             0
         }
         Err(error) => {

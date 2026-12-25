@@ -1,7 +1,7 @@
-//! 安装后启用：把 cmds 放进 PATH，并写好当前 shell 的启动文件。
+//! 安装后启用：把 cmds 放进 PATH，挂提示符集成，并写好当前 shell 的启动文件。
 //!
-//! 参考 rustup / atuin：装完立刻能用，不必再手抄一段「接下来」说明。
-//! 幂等——重复跑只会跳过已写入的标记块。
+//! 参考 rustup / atuin / starship：装完立刻能用，不必再手抄一段「接下来」说明。
+//! 幂等——重复跑只会跳过已写入的标记块；旧版只写了 PATH 的块会就地升级。
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -61,6 +61,8 @@ pub struct SetupOptions {
     pub modify_path: bool,
     pub modify_rc: bool,
     pub create_commands_alias: bool,
+    /// 默认 true：把 `cmds init <shell>` 挂进启动文件，现有 shell 直接拿到提示符。
+    pub install_prompt: bool,
 }
 
 #[derive(Debug, Default)]
@@ -68,6 +70,7 @@ pub struct SetupReport {
     pub env_file: Option<PathBuf>,
     pub rc_file: Option<PathBuf>,
     pub rc_updated: bool,
+    pub prompt_enabled: bool,
     pub alias_created: bool,
     pub messages: Vec<String>,
 }
@@ -79,7 +82,7 @@ pub fn cmds_home() -> PathBuf {
         .join(".cmds")
 }
 
-/// 写出可 `source` 的 env 脚本，并把 source 行挂进当前 shell 的 rc。
+/// 写出可 `source` 的 env 脚本，并把 PATH + 提示符集成挂进当前 shell 的 rc。
 pub fn run(options: &SetupOptions) -> io::Result<SetupReport> {
     let mut report = SetupReport::default();
     let bin_dir = options
@@ -87,6 +90,7 @@ pub fn run(options: &SetupOptions) -> io::Result<SetupReport> {
         .canonicalize()
         .unwrap_or_else(|_| options.bin_dir.clone());
     let bin_display = bin_dir.to_string_lossy().replace('\\', "/");
+    let cmds_bin = cmds_binary_path(&bin_dir);
 
     if options.create_commands_alias {
         match ensure_commands_alias(&bin_dir) {
@@ -127,36 +131,65 @@ pub fn run(options: &SetupOptions) -> io::Result<SetupReport> {
 
     if options.modify_rc {
         let shell = ShellKind::detect();
-        if let Some((rc, updated)) = ensure_rc_hook(shell, &bin_display, &env_path)? {
-            report.rc_file = Some(rc.clone());
-            report.rc_updated = updated;
-            if updated {
-                report.messages.push(tf!(
-                    "enabled in {} ({})",
-                    "已启用到 {}（{}）",
-                    rc.display(),
-                    shell.name()
-                ));
-            } else {
-                report.messages.push(tf!(
-                    "already enabled in {} ({})",
-                    "已在 {} 启用过（{}）",
-                    rc.display(),
-                    shell.name()
-                ));
+        match ensure_rc_hook(
+            shell,
+            &bin_display,
+            &env_path,
+            &cmds_bin,
+            options.install_prompt,
+        )? {
+            Some((rc, outcome)) => {
+                report.rc_file = Some(rc.clone());
+                report.rc_updated = outcome.wrote;
+                report.prompt_enabled = outcome.prompt;
+                match outcome.kind {
+                    HookKind::Created if outcome.prompt => report.messages.push(tf!(
+                        "enabled PATH + prompt in {} ({})",
+                        "已启用 PATH + 提示符到 {}（{}）",
+                        rc.display(),
+                        shell.name()
+                    )),
+                    HookKind::Created => report.messages.push(tf!(
+                        "enabled PATH in {} ({})",
+                        "已启用 PATH 到 {}（{}）",
+                        rc.display(),
+                        shell.name()
+                    )),
+                    HookKind::Upgraded => report.messages.push(tf!(
+                        "upgraded existing hook with prompt in {} ({})",
+                        "已把 {} 里的旧钩子升级为含提示符（{}）",
+                        rc.display(),
+                        shell.name()
+                    )),
+                    HookKind::Unchanged => report.messages.push(tf!(
+                        "already enabled in {} ({})",
+                        "已在 {} 启用过（{}）",
+                        rc.display(),
+                        shell.name()
+                    )),
+                }
             }
-        } else {
-            report.messages.push(
-                t!(
-                    "could not detect a shell rc file to edit; source ~/.cmds/env manually",
-                    "未能识别可编辑的 shell 启动文件，请手动 source ~/.cmds/env"
-                )
-                .to_string(),
-            );
+            None => {
+                report.messages.push(
+                    t!(
+                        "could not detect a shell rc file to edit; source ~/.cmds/env manually",
+                        "未能识别可编辑的 shell 启动文件，请手动 source ~/.cmds/env"
+                    )
+                    .to_string(),
+                );
+            }
         }
     }
 
     Ok(report)
+}
+
+fn cmds_binary_path(bin_dir: &Path) -> String {
+    let name = if cfg!(windows) { "cmds.exe" } else { "cmds" };
+    bin_dir
+        .join(name)
+        .to_string_lossy()
+        .replace('\\', "/")
 }
 
 fn write_env_file(path: &Path, bin_dir: &str) -> io::Result<()> {
@@ -200,11 +233,27 @@ fn ensure_commands_alias(bin_dir: &Path) -> io::Result<bool> {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HookKind {
+    Created,
+    Upgraded,
+    Unchanged,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct HookOutcome {
+    wrote: bool,
+    prompt: bool,
+    kind: HookKind,
+}
+
 fn ensure_rc_hook(
     shell: ShellKind,
     bin_dir: &str,
     env_path: &Path,
-) -> io::Result<Option<(PathBuf, bool)>> {
+    cmds_bin: &str,
+    install_prompt: bool,
+) -> io::Result<Option<(PathBuf, HookOutcome)>> {
     let Some(rc) = rc_path(shell) else {
         return Ok(None);
     };
@@ -212,26 +261,135 @@ fn ensure_rc_hook(
         fs::create_dir_all(parent)?;
     }
     let existing = fs::read_to_string(&rc).unwrap_or_default();
-    if existing.contains(MARKER_BEGIN) {
-        return Ok(Some((rc, false)));
+    let block = build_rc_block(shell, bin_dir, env_path, cmds_bin, install_prompt);
+    let has_marker = existing.contains(MARKER_BEGIN);
+    let has_prompt = block_has_prompt(&existing);
+
+    if has_marker && (!install_prompt || has_prompt) {
+        return Ok(Some((
+            rc,
+            HookOutcome {
+                wrote: false,
+                prompt: has_prompt,
+                kind: HookKind::Unchanged,
+            },
+        )));
     }
 
-    let block = match shell {
-        ShellKind::Fish => format!(
-            "\n{MARKER_BEGIN}\nif status is-interactive\n    if not contains \"{bin_dir}\" $PATH\n        set -gx PATH \"{bin_dir}\" $PATH\n    end\nend\n{MARKER_END}\n"
-        ),
-        ShellKind::PowerShell => format!(
-            "\n{MARKER_BEGIN}\nif (($env:Path -split ';') -notcontains '{bin_dir}') {{\n    $env:Path = '{bin_dir};' + $env:Path\n}}\n{MARKER_END}\n"
-        ),
-        _ => {
-            let env = shell_quote_path(env_path);
-            format!("\n{MARKER_BEGIN}\n[ -f {env} ] && . {env}\n{MARKER_END}\n")
-        }
-    };
+    if has_marker && install_prompt && !has_prompt {
+        // 旧版 setup 只写了 PATH：就地替换标记块，补上提示符集成。
+        let updated = replace_marked_block(&existing, &block);
+        fs::write(&rc, updated)?;
+        return Ok(Some((
+            rc,
+            HookOutcome {
+                wrote: true,
+                prompt: true,
+                kind: HookKind::Upgraded,
+            },
+        )));
+    }
 
     let mut file = OpenOptions::new().create(true).append(true).open(&rc)?;
     file.write_all(block.as_bytes())?;
-    Ok(Some((rc, true)))
+    Ok(Some((
+        rc,
+        HookOutcome {
+            wrote: true,
+            prompt: install_prompt,
+            kind: HookKind::Created,
+        },
+    )))
+}
+
+fn block_has_prompt(text: &str) -> bool {
+    text.contains("__cmds_prompt")
+        || text.contains("prompt --shell")
+        || text.contains("function global:prompt")
+}
+
+fn replace_marked_block(existing: &str, new_block: &str) -> String {
+    let Some(start) = existing.find(MARKER_BEGIN) else {
+        return format!("{existing}{new_block}");
+    };
+    let after_begin = start + MARKER_BEGIN.len();
+    let end = existing[after_begin..]
+        .find(MARKER_END)
+        .map(|offset| after_begin + offset + MARKER_END.len())
+        .unwrap_or(existing.len());
+    let mut out = String::with_capacity(existing.len() + new_block.len());
+    out.push_str(&existing[..start]);
+    out.push_str(new_block.trim_start_matches('\n'));
+    if !new_block.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str(&existing[end..]);
+    out
+}
+
+fn build_rc_block(
+    shell: ShellKind,
+    bin_dir: &str,
+    env_path: &Path,
+    cmds_bin: &str,
+    install_prompt: bool,
+) -> String {
+    let path_part = match shell {
+        ShellKind::Fish => format!(
+            "if not contains \"{bin_dir}\" $PATH\n        set -gx PATH \"{bin_dir}\" $PATH\n    end"
+        ),
+        ShellKind::PowerShell => format!(
+            "if (($env:Path -split ';') -notcontains '{bin_dir}') {{\n    $env:Path = '{bin_dir};' + $env:Path\n}}"
+        ),
+        _ => {
+            let env = shell_quote_path(env_path);
+            format!("[ -f {env} ] && . {env}")
+        }
+    };
+
+    let prompt_part = if install_prompt {
+        crate::integration::script_for(shell.name(), cmds_bin).unwrap_or_default()
+    } else {
+        String::new()
+    };
+
+    match shell {
+        ShellKind::Fish => {
+            let mut body = format!("    {path_part}\n");
+            if !prompt_part.is_empty() {
+                for line in prompt_part.lines() {
+                    if line.is_empty() {
+                        body.push('\n');
+                    } else {
+                        body.push_str("    ");
+                        body.push_str(line);
+                        body.push('\n');
+                    }
+                }
+            }
+            format!("\n{MARKER_BEGIN}\nif status is-interactive\n{body}end\n{MARKER_END}\n")
+        }
+        ShellKind::PowerShell => {
+            let mut body = format!("{path_part}\n");
+            if !prompt_part.is_empty() {
+                body.push_str(&prompt_part);
+                if !prompt_part.ends_with('\n') {
+                    body.push('\n');
+                }
+            }
+            format!("\n{MARKER_BEGIN}\n{body}{MARKER_END}\n")
+        }
+        _ => {
+            let mut body = format!("{path_part}\n");
+            if !prompt_part.is_empty() {
+                body.push_str(&prompt_part);
+                if !prompt_part.ends_with('\n') {
+                    body.push('\n');
+                }
+            }
+            format!("\n{MARKER_BEGIN}\n{body}{MARKER_END}\n")
+        }
+    }
 }
 
 fn shell_quote_path(path: &Path) -> String {
@@ -309,7 +467,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_env_and_is_idempotent() {
+    fn writes_env_path_and_prompt_idempotently() {
         let dir = std::env::temp_dir().join(format!("cmds-setup-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
@@ -333,11 +491,13 @@ mod tests {
             modify_path: true,
             modify_rc: true,
             create_commands_alias: true,
+            install_prompt: true,
         };
         let first = run(&options).expect("setup");
         assert!(first.env_file.is_some());
         assert!(first.rc_file.is_some());
         assert!(first.rc_updated);
+        assert!(first.prompt_enabled);
         let second = run(&options).expect("setup again");
         assert!(!second.rc_updated);
 
@@ -347,6 +507,53 @@ mod tests {
 
         let rc = fs::read_to_string(first.rc_file.as_ref().unwrap()).unwrap();
         assert!(rc.contains(MARKER_BEGIN));
+        assert!(rc.contains("__cmds_prompt") || rc.contains("prompt --shell"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn upgrades_path_only_hook_with_prompt() {
+        let dir = std::env::temp_dir().join(format!("cmds-setup-up-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join("cmds"), b"x").unwrap();
+
+        let home = dir.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let zshrc = home.join(".zshrc");
+        fs::write(
+            &zshrc,
+            format!(
+                "export FOO=1\n{MARKER_BEGIN}\n[ -f /tmp/env ] && . /tmp/env\n{MARKER_END}\n"
+            ),
+        )
+        .unwrap();
+
+        unsafe {
+            std::env::set_var("HOME", &home);
+            std::env::set_var("USERPROFILE", &home);
+            std::env::remove_var("ZDOTDIR");
+            std::env::set_var("SHELL", "/bin/zsh");
+        }
+
+        let report = run(&SetupOptions {
+            bin_dir: bin,
+            modify_path: true,
+            modify_rc: true,
+            create_commands_alias: false,
+            install_prompt: true,
+        })
+        .expect("upgrade");
+        assert!(report.rc_updated);
+        assert!(report.prompt_enabled);
+
+        let rc = fs::read_to_string(&zshrc).unwrap();
+        assert!(rc.contains("export FOO=1"));
+        assert!(rc.contains("__cmds_prompt"));
+        assert_eq!(rc.matches(MARKER_BEGIN).count(), 1);
 
         let _ = fs::remove_dir_all(&dir);
     }

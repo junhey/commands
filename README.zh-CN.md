@@ -45,8 +45,9 @@ cargo install --locked cmds
 安装脚本会自动识别平台并优先下载预编译二进制，没有对应平台的包时改用 `cargo` 构建。
 下载后会用 Release 里同名的 `.sha256` 校验，校验不通过直接中止。
 
-用户级安装，不需要 sudo。安装脚本会自动写入 `~/.cmds/env`、挂进当前 shell 的启动文件，
-并创建 `commands` → `cmds` 别名，装完即可在控制台直接使用 `cmds` / `commands`。
+用户级安装，不需要 sudo。安装脚本会自动写入 `~/.cmds/env`、挂进当前 shell 的启动文件
+（含提示符集成），并创建 `commands` → `cmds` 别名。装完后新开终端即可直接用
+`cmds` / `commands`，现有 bash/zsh/fish 也会带上 cmds 提示符。
 二进制装到 `/usr/local/bin`（该目录存在且可写时），否则装到 `~/.local/bin`。
 
 常用参数：`--bin-dir <目录>`、`--version v0.1.2`、`--force`、`--build`、`--skip-verify`、`--no-modify-path`、`--yes`。

@@ -35,8 +35,8 @@ export function installMethods(origin, base = "/") {
         command: `curl -fsSL ${shUrl} | sh`,
         inspect: shUrl,
         note: t(
-          "Installs for your user only (no sudo). Enables PATH automatically and creates a `commands` alias so you can run it right away. Prefers a prebuilt binary and falls back to cargo when needed.",
-          "用户级安装，不需要 sudo。会自动写入 PATH 并创建 `commands` 别名，装完即可直接用。优先下载预编译二进制，没有对应平台时回退 cargo。",
+          "Installs for your user only (no sudo). Enables PATH + prompt integration automatically and creates a `commands` alias so you can run it right away. Prefers a prebuilt binary and falls back to cargo when needed.",
+          "用户级安装，不需要 sudo。会自动写入 PATH、挂上提示符集成，并创建 `commands` 别名，装完即可直接用。优先下载预编译二进制，没有对应平台时回退 cargo。",
         ),
       },
       {
@@ -103,8 +103,8 @@ export const nextSteps = [
     },
     get body() {
       return t(
-        `After install, source ~/.cmds/env (or open a new terminal), then run ${BRAND.bin} or commands. Type help for every keybinding.`,
-        `安装后执行 source ~/.cmds/env（或新开终端），然后运行 ${BRAND.bin} 或 commands。输入 help 查看全部快捷键。`,
+        `After install, source ~/.cmds/env (or open a new terminal). PATH and the cmds prompt are already hooked up; run ${BRAND.bin} or commands anytime.`,
+        `安装后执行 source ~/.cmds/env（或新开终端）。PATH 与提示符已自动挂好；随时可运行 ${BRAND.bin} 或 commands。`,
       );
     },
     command: `source ~/.cmds/env && ${BRAND.bin}`,
@@ -123,12 +123,12 @@ export const nextSteps = [
   },
   {
     get title() {
-      return t("Only want the prompt", "只想用它的提示符");
+      return t("Prompt without PATH changes", "只要提示符、不动 PATH");
     },
     get body() {
       return t(
-        "Keep your current bash / zsh / fish / PowerShell and let cmds render just the prompt.",
-        "保留现有的 bash / zsh / fish / PowerShell，只接管提示符渲染。",
+        "If you skipped auto-enable, hook the prompt into your current shell yourself.",
+        "如果安装时跳过了自动启用，可以手动把提示符接到现有 shell。",
       );
     },
     command: `eval "$(${BRAND.bin} init bash)"`,

@@ -47,10 +47,11 @@ The installer detects your platform and prefers a prebuilt binary; when no prebu
 matches, it falls back to building with `cargo`. Every download is verified against the matching
 `.sha256` published with the release, and the install aborts if the checksum does not match.
 
-It installs for your user only (no `sudo`). The installer writes `~/.cmds/env`, hooks it into
-your shell startup file, and creates a `commands` → `cmds` alias so you can run either name
-right away. The binary goes to `/usr/local/bin` when that directory exists and is writable,
-otherwise `~/.local/bin`.
+It installs for your user only (no `sudo`). The installer writes `~/.cmds/env`, hooks PATH and
+prompt integration into your shell startup file, and creates a `commands` → `cmds` alias so
+you can run either name right away — new terminals get the cmds prompt automatically.
+The binary goes to `/usr/local/bin` when that directory exists and is writable, otherwise
+`~/.local/bin`.
 
 Common flags: `--bin-dir <dir>`, `--version v0.1.2`, `--force`, `--build`, `--skip-verify`,
 `--no-modify-path`, `--yes`. On Windows the equivalents are `-BinDir`, `-Version`, `-Force`,
