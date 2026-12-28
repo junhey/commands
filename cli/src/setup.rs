@@ -189,10 +189,7 @@ pub fn run(options: &SetupOptions) -> io::Result<SetupReport> {
 
 fn cmds_binary_path(bin_dir: &Path) -> String {
     let name = if cfg!(windows) { "cmds.exe" } else { "cmds" };
-    bin_dir
-        .join(name)
-        .to_string_lossy()
-        .replace('\\', "/")
+    bin_dir.join(name).to_string_lossy().replace('\\', "/")
 }
 
 fn write_env_file(path: &Path, bin_dir: &str) -> io::Result<()> {
@@ -612,9 +609,7 @@ mod tests {
         let zshrc = home.join(".zshrc");
         fs::write(
             &zshrc,
-            format!(
-                "export FOO=1\n{MARKER_BEGIN}\n[ -f /tmp/env ] && . /tmp/env\n{MARKER_END}\n"
-            ),
+            format!("export FOO=1\n{MARKER_BEGIN}\n[ -f /tmp/env ] && . /tmp/env\n{MARKER_END}\n"),
         )
         .unwrap();
 

@@ -632,9 +632,7 @@ impl<'a> Editor<'a> {
             }
             // Alt/Shift-Enter / Ctrl-J：插入换行（对齐 fish / reedline 的多行编辑）。
             (KeyCode::Char('j'), true, _) => self.insert_char('\n'),
-            (KeyCode::Enter, ..)
-                if alt || key.modifiers.contains(KeyModifiers::SHIFT) =>
-            {
+            (KeyCode::Enter, ..) if alt || key.modifiers.contains(KeyModifiers::SHIFT) => {
                 self.insert_char('\n');
             }
             (KeyCode::Enter, ..) => {

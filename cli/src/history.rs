@@ -111,11 +111,7 @@ impl History {
         {
             return;
         }
-        let deduped = self.dedup
-            && self
-                .entries
-                .iter()
-                .any(|entry| entry.command == command);
+        let deduped = self.dedup && self.entries.iter().any(|entry| entry.command == command);
         let entry = Entry {
             command: command.to_string(),
             timestamp: util::now_secs(),

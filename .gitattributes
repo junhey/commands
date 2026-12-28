@@ -1,0 +1,18 @@
+# 源码统一 LF，避免 Windows 检出成 CRLF 后 cargo fmt / CI 对不上。
+* text=auto eol=lf
+
+*.rs text eol=lf
+*.sh text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
+*.js text eol=lf
+*.jsx text eol=lf
+*.css text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.svg text eol=lf
