@@ -505,6 +505,46 @@ pub fn normalize_paste(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Mutex, OnceLock};
+
+    /// 这些测试会改进程级 HOME/SHELL；CI 默认并行跑，必须串行。
+    fn env_lock() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        LOCK.get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn with_temp_home(prefix: &str, shell: &str, body: impl FnOnce(&Path, &Path)) {
+        let _guard = env_lock();
+        let dir = std::env::temp_dir().join(format!(
+            "{prefix}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let cmds = bin.join(if cfg!(windows) { "cmds.exe" } else { "cmds" });
+        fs::write(&cmds, b"x").unwrap();
+        let home = dir.join("home");
+        fs::create_dir_all(&home).unwrap();
+
+        // SAFETY: 持有 env_lock，测试期间独占改环境变量。
+        unsafe {
+            std::env::set_var("HOME", &home);
+            std::env::set_var("USERPROFILE", &home);
+            std::env::remove_var("ZDOTDIR");
+            std::env::set_var("SHELL", shell);
+        }
+
+        body(&bin, &home);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn paste_keeps_internal_newlines() {
@@ -521,122 +561,76 @@ mod tests {
 
     #[test]
     fn writes_env_path_and_prompt_idempotently() {
-        let dir = std::env::temp_dir().join(format!("cmds-setup-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        let bin = dir.join("bin");
-        fs::create_dir_all(&bin).unwrap();
-        let cmds = bin.join(if cfg!(windows) { "cmds.exe" } else { "cmds" });
-        fs::write(&cmds, b"x").unwrap();
+        with_temp_home("cmds-setup", "/bin/zsh", |bin, _home| {
+            let options = SetupOptions {
+                bin_dir: bin.to_path_buf(),
+                modify_path: true,
+                modify_rc: true,
+                create_commands_alias: true,
+                install_prompt: true,
+            };
+            let first = run(&options).expect("setup");
+            assert!(first.env_file.is_some());
+            assert!(first.rc_file.is_some());
+            assert!(first.rc_updated);
+            assert!(first.prompt_enabled);
+            let second = run(&options).expect("setup again");
+            assert!(!second.rc_updated);
 
-        let home = dir.join("home");
-        fs::create_dir_all(&home).unwrap();
-        // SAFETY: 测试进程内改环境变量；本 crate 测试默认单线程。
-        unsafe {
-            std::env::set_var("HOME", &home);
-            std::env::set_var("USERPROFILE", &home);
-            std::env::remove_var("ZDOTDIR");
-            std::env::set_var("SHELL", "/bin/zsh");
-        }
+            let env = fs::read_to_string(first.env_file.as_ref().unwrap()).unwrap();
+            assert!(env.contains("PATH="));
+            assert!(env.contains(&bin_display_for(bin)));
 
-        let options = SetupOptions {
-            bin_dir: bin.clone(),
-            modify_path: true,
-            modify_rc: true,
-            create_commands_alias: true,
-            install_prompt: true,
-        };
-        let first = run(&options).expect("setup");
-        assert!(first.env_file.is_some());
-        assert!(first.rc_file.is_some());
-        assert!(first.rc_updated);
-        assert!(first.prompt_enabled);
-        let second = run(&options).expect("setup again");
-        assert!(!second.rc_updated);
-
-        let env = fs::read_to_string(first.env_file.as_ref().unwrap()).unwrap();
-        assert!(env.contains("PATH="));
-        assert!(env.contains(&bin_display_for(&bin)));
-
-        let rc = fs::read_to_string(first.rc_file.as_ref().unwrap()).unwrap();
-        assert!(rc.contains(MARKER_BEGIN));
-        assert!(rc.contains("__cmds_prompt") || rc.contains("prompt --shell"));
-
-        let _ = fs::remove_dir_all(&dir);
+            let rc = fs::read_to_string(first.rc_file.as_ref().unwrap()).unwrap();
+            assert!(rc.contains(MARKER_BEGIN));
+            assert!(rc.contains("__cmds_prompt") || rc.contains("prompt --shell"));
+        });
     }
 
     #[test]
     fn no_modify_path_skips_env_file() {
-        let dir = std::env::temp_dir().join(format!("cmds-setup-nopath-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        let bin = dir.join("bin");
-        fs::create_dir_all(&bin).unwrap();
-        fs::write(bin.join("cmds"), b"x").unwrap();
-        let home = dir.join("home");
-        fs::create_dir_all(&home).unwrap();
-        unsafe {
-            std::env::set_var("HOME", &home);
-            std::env::set_var("USERPROFILE", &home);
-            std::env::remove_var("ZDOTDIR");
-            std::env::set_var("SHELL", "/bin/zsh");
-        }
-
-        let report = run(&SetupOptions {
-            bin_dir: bin,
-            modify_path: false,
-            modify_rc: false,
-            create_commands_alias: false,
-            install_prompt: false,
-        })
-        .expect("setup");
-        assert!(report.env_file.is_none());
-        assert!(!home.join(".cmds/env").exists());
-        let _ = fs::remove_dir_all(&dir);
+        with_temp_home("cmds-setup-nopath", "/bin/zsh", |_bin, home| {
+            let report = run(&SetupOptions {
+                bin_dir: home.parent().unwrap().join("bin"),
+                modify_path: false,
+                modify_rc: false,
+                create_commands_alias: false,
+                install_prompt: false,
+            })
+            .expect("setup");
+            assert!(report.env_file.is_none());
+            assert!(!home.join(".cmds/env").exists());
+        });
     }
 
     #[test]
     fn upgrades_path_only_hook_with_prompt() {
-        let dir = std::env::temp_dir().join(format!("cmds-setup-up-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        let bin = dir.join("bin");
-        fs::create_dir_all(&bin).unwrap();
-        fs::write(bin.join("cmds"), b"x").unwrap();
+        with_temp_home("cmds-setup-up", "/bin/zsh", |bin, home| {
+            let zshrc = home.join(".zshrc");
+            fs::write(
+                &zshrc,
+                format!(
+                    "export FOO=1\n{MARKER_BEGIN}\n[ -f /tmp/env ] && . /tmp/env\n{MARKER_END}\n"
+                ),
+            )
+            .unwrap();
 
-        let home = dir.join("home");
-        fs::create_dir_all(&home).unwrap();
-        let zshrc = home.join(".zshrc");
-        fs::write(
-            &zshrc,
-            format!("export FOO=1\n{MARKER_BEGIN}\n[ -f /tmp/env ] && . /tmp/env\n{MARKER_END}\n"),
-        )
-        .unwrap();
+            let report = run(&SetupOptions {
+                bin_dir: bin.to_path_buf(),
+                modify_path: true,
+                modify_rc: true,
+                create_commands_alias: false,
+                install_prompt: true,
+            })
+            .expect("upgrade");
+            assert!(report.rc_updated);
+            assert!(report.prompt_enabled);
 
-        unsafe {
-            std::env::set_var("HOME", &home);
-            std::env::set_var("USERPROFILE", &home);
-            std::env::remove_var("ZDOTDIR");
-            std::env::set_var("SHELL", "/bin/zsh");
-        }
-
-        let report = run(&SetupOptions {
-            bin_dir: bin,
-            modify_path: true,
-            modify_rc: true,
-            create_commands_alias: false,
-            install_prompt: true,
-        })
-        .expect("upgrade");
-        assert!(report.rc_updated);
-        assert!(report.prompt_enabled);
-
-        let rc = fs::read_to_string(&zshrc).unwrap();
-        assert!(rc.contains("export FOO=1"));
-        assert!(rc.contains("__cmds_prompt"));
-        assert_eq!(rc.matches(MARKER_BEGIN).count(), 1);
-
-        let _ = fs::remove_dir_all(&dir);
+            let rc = fs::read_to_string(&zshrc).unwrap();
+            assert!(rc.contains("export FOO=1"));
+            assert!(rc.contains("__cmds_prompt"));
+            assert_eq!(rc.matches(MARKER_BEGIN).count(), 1);
+        });
     }
 
     fn bin_display_for(bin: &Path) -> String {
