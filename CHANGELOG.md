@@ -74,7 +74,7 @@
   出现，检测不到语言时不会留下孤立的 `via`。
 - 官网安装说明改为「装完即可用」；Playground 候选计算用 `useDeferredValue` 降载；
   终端区补 `content-visibility` / `prefers-reduced-motion` 等常见 UI 优化。
-- 单元测试 109 → 165。
+- 单元测试 109 → 165（`BRAND.tests` 与文档同步）。
 
 ### 修复
 
@@ -84,6 +84,8 @@
 - 多行粘贴不再拼成一条怪命令；换行后语法高亮按新命令着色。
 - 历史去重后重写文件，避免重启又冒出重复行；`commands` 别名过期会覆盖升级。
 - Fish/PS 换安装目录后会更新 rc 里写死的路径；提示符升级只看标记块本身。
+- 若干源文件仍带 CRLF，Actions 按 `.gitattributes` 转成 LF 后工作区变脏，
+  `cargo publish` 拒绝上传；已统一为 LF（`*.ps1` 单独保留 CRLF）。
 
 ## [0.2.1] - 2026-09-22
 

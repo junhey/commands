@@ -16,3 +16,6 @@
 *.jpg binary
 *.ico binary
 *.svg text eol=lf
+
+# PowerShell 脚本在 Windows 上更稳妥用 CRLF
+*.ps1 text eol=crlf
